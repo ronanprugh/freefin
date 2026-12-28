@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CategoryIcon } from "@/components/category-icon";
 import { LineChart } from "@/components/line-chart";
+import { categoryColor } from "@/lib/category-color";
 import { addMonths, formatMonth, formatMonthShort, isMonth } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
 import { requireUser } from "@/lib/server/auth";
@@ -141,9 +142,10 @@ export default async function SpendingPage({
                     </span>
                   </span>
                   <span
-                    className="mt-1.5 block h-2 rounded-r bg-bar"
+                    className="mt-1.5 block h-2 rounded-r"
                     style={{
                       width: `${Math.max((c.cents / largest) * 100, 0.5)}%`,
+                      background: categoryColor(c.key),
                     }}
                   />
                 </Link>

@@ -24,6 +24,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { categoryColor } from "@/lib/category-color";
 
 /** Keyed by id, so a renamed category keeps its icon. */
 const ICONS: Record<string, LucideIcon> = {
@@ -63,5 +64,11 @@ export function CategoryIcon({
   className?: string;
 }) {
   const Icon = id === "split" ? Split : (ICONS[id] ?? Tag);
-  return <Icon aria-hidden className={`shrink-0 text-soft ${className}`} />;
+  return (
+    <Icon
+      aria-hidden
+      className={`shrink-0 ${className}`}
+      style={{ color: categoryColor(id) }}
+    />
+  );
 }
