@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BalanceChart } from "@/components/balance-chart";
 import { formatDay } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
-import { totalByDay, totalNow } from "@/lib/net-worth";
+import { GROUPS, groupOf, totalByDay, totalNow } from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
 import {
   currentDay,
@@ -12,12 +12,6 @@ import {
 } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Accounts" };
-
-const GROUPS: [string, (a: AccountBalance) => boolean][] = [
-  ["Cash", (a) => !a.owed && a.kind === "bank"],
-  ["Investments", (a) => !a.owed && a.kind === "investment"],
-  ["Cards and loans", (a) => a.owed],
-];
 
 export default async function AccountsPage() {
   await requireUser();
@@ -64,11 +58,11 @@ export default async function AccountsPage() {
         </div>
       </section>
       <div className="page grid gap-8">
-        {GROUPS.map(([title, fits]) => (
+        {GROUPS.map((title) => (
           <Group
             key={title}
             title={title}
-            list={counted.filter(fits)}
+            list={counted.filter((a) => groupOf(a) === title)}
             today={today}
           />
         ))}

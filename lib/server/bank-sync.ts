@@ -161,7 +161,7 @@ async function refreshAccounts(q: Scope, link: Link, keys: plaid.PlaidLogin) {
   return found;
 }
 
-/** Keeps today's balance of each imported account. A later sync replaces it. */
+/** Keeps each imported account's type and today's balance, replacing earlier ones. */
 async function saveBalances(
   q: Scope,
   chosen: { accountId: string; plaidId: string }[],
@@ -169,21 +169,18 @@ async function saveBalances(
 ) {
   for (const { accountId, plaidId } of chosen) {
     const a = found.find((f) => f.account_id === plaidId);
-    const current = a?.balances?.current;
-    // Money is assumed to be US dollars everywhere.
-    if (
-      !a ||
-      current == null ||
-      (a.balances?.iso_currency_code ?? "USD") !== "USD"
-    )
-      continue;
+    if (!a) continue;
     // Plaid gives what is owed on cards and loans as a positive number.
     const owed = ["credit", "loan"].includes(a.type);
-    const cents = Math.round(current * 100);
     await q.db
       .update(accounts)
-      .set({ owed })
+      .set({ owed, subtype: a.subtype ?? null })
       .where(mine(q, accounts, eq(accounts.id, accountId)));
+    const current = a.balances?.current;
+    // Money is assumed to be US dollars everywhere.
+    if (current == null || (a.balances?.iso_currency_code ?? "USD") !== "USD")
+      continue;
+    const cents = Math.round(current * 100);
     await q.db
       .insert(balances)
       .values({

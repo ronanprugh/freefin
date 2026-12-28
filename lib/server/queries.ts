@@ -93,6 +93,7 @@ export async function loadAccounts() {
       mask: accounts.mask,
       kind: accounts.kind,
       owed: accounts.owed,
+      subtype: accounts.subtype,
     })
     .from(accounts)
     .where(mine(q, accounts))

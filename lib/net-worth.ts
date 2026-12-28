@@ -1,4 +1,5 @@
 /** What accounts are worth over time. Money owed is negative. */
+import type { AccountKind } from "@/lib/types";
 
 export interface Point {
   day: string;
@@ -39,4 +40,30 @@ export function totalByDay(accounts: Tracked[]): Point[] {
 export function totalNow(accounts: Tracked[]): number | null {
   const now = accounts.flatMap((a) => (a.live && a.balances.at(-1)) || []);
   return now.length ? now.reduce((n, b) => n + b.cents, 0) : null;
+}
+
+export const GROUPS = [
+  "Checking",
+  "Savings",
+  "Investments",
+  "Cards and loans",
+] as const;
+
+/** Kinds of cash account that are for spending from. */
+const EVERYDAY = ["checking", "cash management", "prepaid", "paypal", "ebt"];
+
+/** Which group an account is listed in. */
+export function groupOf(a: {
+  owed: boolean;
+  kind: AccountKind;
+  subtype: string | null;
+  original: string;
+}): (typeof GROUPS)[number] {
+  if (a.owed) return "Cards and loans";
+  if (a.kind === "investment") return "Investments";
+  // Its name is the best clue until a sync brings the type.
+  const everyday = a.subtype
+    ? EVERYDAY.includes(a.subtype)
+    : /checking/i.test(a.original);
+  return everyday ? "Checking" : "Savings";
 }

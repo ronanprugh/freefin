@@ -1,4 +1,4 @@
-import { totalByDay, totalNow } from "./net-worth";
+import { groupOf, totalByDay, totalNow } from "./net-worth";
 
 const at = (day: number, cents: number) => ({ day: `2026-12-0${day}`, cents });
 
@@ -40,3 +40,22 @@ it("has no total without balances", () => {
   expect(totalByDay([])).toEqual([]);
   expect(totalNow([{ live: false, balances: [at(1, 5)] }])).toBeNull();
 });
+
+it.each([
+  ["Checking", { subtype: "checking", original: "Everyday" }],
+  ["Checking", { subtype: null, original: "My Checking" }],
+  ["Savings", { subtype: "savings", original: "Not checking" }],
+  ["Savings", { subtype: "cd", original: "One year" }],
+  ["Savings", { subtype: null, original: "Holiday fund" }],
+  ["Investments", { kind: "investment" as const, subtype: "ira" }],
+  ["Cards and loans", { owed: true, subtype: "credit card" }],
+])("lists an account under %s", (group, a) =>
+  expect(
+    groupOf({
+      owed: false,
+      kind: "bank",
+      original: "Account",
+      ...a,
+    }),
+  ).toBe(group),
+);

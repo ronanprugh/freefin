@@ -555,6 +555,7 @@ it("keeps one balance a day, with cards as money owed", async () => {
     name: "Card",
     mask: "2222",
     type: "credit",
+    subtype: "credit card",
   };
   const now = (checking: number | null, owed: number, code = "USD") => {
     shared = [
@@ -577,7 +578,10 @@ it("keeps one balance a day, with cards as money owed", async () => {
     ["2026-12-28", 9000],
   ]);
   const list = await db.select().from(t.accounts);
-  expect(list.find((a) => a.name === "Card")).toMatchObject({ owed: true });
+  expect(list.find((a) => a.name === "Card")).toMatchObject({
+    owed: true,
+    subtype: "credit card",
+  });
   expect(list.find((a) => a.name === "Checking")).toMatchObject({
     owed: false,
   });

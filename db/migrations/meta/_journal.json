@@ -78,6 +78,13 @@
       "when": 1798497488919,
       "tag": "0010_balances",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798497894586,
+      "tag": "0011_account_subtype",
+      "breakpoints": true
     }
   ]
 }

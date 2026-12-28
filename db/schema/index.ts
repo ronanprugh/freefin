@@ -78,6 +78,8 @@ export const accounts = pgTable(
     kind: text("kind").$type<AccountKind>().notNull().default("bank"),
     /** A card or loan: its balance is money owed. */
     owed: boolean("owed").notNull().default(false),
+    /** Plaid's word for it, such as "checking". Null until a sync says. */
+    subtype: text("subtype"),
     createdAt,
   },
   (t) => [

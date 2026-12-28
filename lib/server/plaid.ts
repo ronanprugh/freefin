@@ -147,6 +147,7 @@ export const getAccounts = async (login: PlaidLogin, accessToken: string) =>
             name: z.string(),
             mask: z.string().nullish(),
             type: z.string(),
+            subtype: z.string().nullish(),
             balances: z
               .object({
                 current: z.number().nullish(),
