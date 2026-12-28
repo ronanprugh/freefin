@@ -22,5 +22,5 @@ Spec: [01-spec-spend-sorter.md](01-spec-spend-sorter.md)
 - [x] **5.0 Data ownership**
   - [x] 5.1 Export, categories, delete all
 - [ ] **6.0 Publish**
-  - [ ] 6.1 README, CI, public repository
-  - [ ] 6.2 Vercel project, database, password
+  - [x] 6.1 README, CI, public repository
+  - [ ] 6.2 Vercel project and database (done), owner's password (to do)

@@ -27,13 +27,14 @@ categories, then upload `samples/2-later-upload.csv`. The samples are made up.
 
 ## Deploy it
 
-1. Import the repository into Vercel.
-2. Add a Neon Postgres database, which sets `DATABASE_URL`.
-3. Run `pnpm password:hash` and save the result as `APP_PASSWORD_HASH`.
-4. Create the tables with `pnpm db:migrate`, with `DATABASE_URL` in `.env.local`.
+1. Import the repository into Vercel, then run `vercel link` in your copy.
+2. Add a Neon Postgres database for production, which sets `DATABASE_URL`.
+3. Create the tables: `vercel env run -e production -- pnpm db:migrate`.
+4. Choose your password: `pnpm password:set`. This also redeploys.
 
-The app won't let anyone in until step 3 is done. Run step 4 again whenever
-`db/migrations` changes. Set `APP_TIMEZONE` if you're not on US Central time.
+The app won't let anyone in until step 4 is done. Use the same command to change
+the password. Run step 3 again whenever `db/migrations` changes. Set
+`APP_TIMEZONE` if you're not on US Central time.
 
 ## Your data stays out of this repository
 

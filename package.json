@@ -19,7 +19,8 @@
     "test:ci": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/db-migrate.ts",
-    "password:hash": "tsx scripts/hash-password.ts"
+    "password:hash": "tsx scripts/hash-password.ts",
+    "password:set": "H=$(tsx scripts/hash-password.ts) && printf %s \"$H\" | vercel env add APP_PASSWORD_HASH production --force && vercel deploy --prod"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

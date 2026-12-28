@@ -3,20 +3,22 @@ import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { hashPassword } from "../lib/password";
 
-const silent = new Writable({ write: (_c, _e, done) => done() });
+// Prompts go to stderr so that stdout holds only the result, ready to pipe.
+const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
 const rl = createInterface({
   input: process.stdin,
   output: silent,
-  terminal: process.stdin.isTTY,
+  terminal: Boolean(process.stdin.isTTY),
 });
-const ask = (label: string) =>
-  new Promise<string>((resolve) => {
-    process.stderr.write(label);
-    rl.question("", (answer) => {
-      process.stderr.write("\n");
-      resolve(answer);
-    });
-  });
+const lines = rl[Symbol.asyncIterator]();
+
+async function ask(label: string): Promise<string> {
+  process.stderr.write(label);
+  const { value, done } = await lines.next();
+  process.stderr.write("\n");
+  if (done) throw new Error("Cancelled. Nothing was created.");
+  return value;
+}
 
 async function main() {
   const password = await ask("New password (at least 12 characters): ");
