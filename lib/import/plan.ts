@@ -105,15 +105,19 @@ export function planImport(
   const byExternal = new Map(
     existing.flatMap((t) => (t.externalId ? [[t.externalId, t]] : [])),
   );
-  for (const [i, r] of [...newLeft]) {
-    const t = r.externalId ? byExternal.get(r.externalId) : undefined;
-    if (!t || !oldLeft.has(t.id)) continue;
-    const differs =
-      t.amountCents !== r.amountCents ||
-      t.merchantKey !== r.key ||
-      t.account !== r.account;
-    take(differs ? "changed" : "same", t.id, i);
-  }
+  for (const idOf of [
+    (r: IncomingRow) => r.externalId,
+    (r: IncomingRow) => r.pendingId,
+  ])
+    for (const [i, r] of [...newLeft]) {
+      const t = byExternal.get(idOf(r) ?? "");
+      if (!t || !oldLeft.has(t.id)) continue;
+      const differs =
+        t.amountCents !== r.amountCents ||
+        t.merchantKey !== r.key ||
+        t.account !== r.account;
+      take(differs ? "changed" : "same", t.id, i);
+    }
 
   // 2. Same day and amount: by exact text, then by cleaned-up merchant.
   // Exact goes first so that, say, two checks on one day don't swap places.

@@ -8,6 +8,7 @@ components/       interface
 lib/import/       csv.ts reads files, plan.ts compares them with what's stored
 lib/classify.ts   chooses a category
 lib/spending.ts   decides what counts as spending or income
+lib/import/plaid.ts  turns Plaid's rows into upload rows
 lib/server/       database work and sessions
 db/               schema, migrations, connection
 ```
@@ -19,6 +20,20 @@ db/               schema, migrations, connection
 3. `commitImport` takes a lock, plans again and compares digests. A difference
    means something changed, so it stops. Otherwise it writes everything in one
    transaction.
+
+## A bank sync
+
+`/api/sync` runs daily (`vercel.json`) and calls `syncLink` for every linked bank.
+Settings calls it for one. It reads recent transactions from Plaid and hands them
+to `commitImport` with no digest, since nobody previews them. Matching, rules and
+Review then work as they do for a file.
+
+- `lib/server/plaid.ts` is the only code that talks to Plaid.
+- `lib/server/secrets.ts` encrypts the user's Plaid secret and each bank's access
+  token. The user's id is part of the encryption, so a copied value won't open.
+- Each sync looks back 30 days from the last one. For a week after accounts are
+  chosen it goes back to the start date, because Plaid sends old history late.
+- To try it locally without Plaid, point `PLAID_URL` at a stand-in.
 
 ## Where a category comes from
 

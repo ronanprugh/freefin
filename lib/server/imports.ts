@@ -95,7 +95,8 @@ export async function commitImport(
   input: {
     fileName: string;
     rows: IncomingRow[];
-    digest: string;
+    /** From the preview. Null for a bank sync, which nobody previews. */
+    digest: string | null;
     /** Possible changes the owner said are different transactions. */
     differentRows: number[];
     /** False when some rows couldn't be read, so absence proves nothing. */
@@ -110,7 +111,7 @@ export async function commitImport(
     );
     const existing = await loadExisting(tx, true);
     const first = planImport(existing, rows);
-    if (digest(first) !== input.digest)
+    if (input.digest !== null && digest(first) !== input.digest)
       throw new StalePreviewError("Transactions changed since the preview.");
     const byId = new Map(existing.map((t) => [t.id, t]));
     const covers = coverage(rows);
@@ -249,7 +250,15 @@ export async function commitImport(
     for (let i = 0; i < added.length; i += 500)
       await tx.db.insert(transactions).values(added.slice(i, i + 500));
 
-    const missing = input.flagMissing ? plan.missing : [];
+    // A bank sync repeats daily, so it asks once, and only about transactions
+    // that the bank gave an ID.
+    const sync = input.digest === null;
+    const missing = !input.flagMissing
+      ? []
+      : plan.missing.filter((id) => {
+          const t = byId.get(id)!;
+          return !sync || (t.externalId && !t.missing);
+        });
     if (missing.length)
       await tx.db
         .update(transactions)
@@ -257,6 +266,14 @@ export async function commitImport(
         .where(mine(tx, transactions, inArray(transactions.id, missing)));
 
     await refreshGuesses(tx);
+
+    if (sync && !plan.added.length && !plan.changed.length && !missing.length)
+      return {
+        added: 0,
+        changed: 0,
+        unchanged: plan.same.length,
+        missing: 0,
+      };
 
     // Undoing past an upload could restore a state that no longer fits.
     await tx.db.delete(undoLog).where(mine(tx, undoLog));

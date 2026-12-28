@@ -15,9 +15,11 @@ import {
 import { sql } from "drizzle-orm";
 import type {
   AccountKind,
+  BankProblem,
   CategoryKind,
   CategorySource,
   ColumnMapping,
+  PlaidEnvironment,
   PreviousState,
   ReviewReason,
   RuleConditions,
@@ -218,6 +220,70 @@ export const uploads = pgTable("uploads", {
   missing: integer("missing").notNull(),
   createdAt,
 });
+
+/** A user's own Plaid account. Its secret is encrypted by lib/server/secrets. */
+export const plaidKeys = pgTable("plaid_keys", {
+  userId: userId().primaryKey(),
+  clientId: text("client_id").notNull(),
+  secret: text("secret").notNull(),
+  environment: text("environment").$type<PlaidEnvironment>().notNull(),
+  createdAt,
+});
+
+/** One sign-in at one institution. Plaid calls it an Item. */
+export const bankLinks = pgTable(
+  "bank_links",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    itemId: text("item_id").notNull(),
+    name: text("name").notNull(),
+    /** Encrypted. */
+    accessToken: text("access_token").notNull(),
+    problem: text("problem").$type<BankProblem>(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    createdAt,
+  },
+  (t) => [
+    unique("bank_links_user_id_key").on(t.userId, t.id),
+    uniqueIndex("bank_links_item_idx").on(t.userId, t.itemId),
+  ],
+);
+
+/** An account at a linked bank, and the account here that it fills. */
+export const bankAccounts = pgTable(
+  "bank_accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    linkId: text("link_id").notNull(),
+    plaidId: text("plaid_id").notNull(),
+    name: text("name").notNull(),
+    mask: text("mask"),
+    investment: boolean("investment").notNull(),
+    /** Null until the user chooses, and when they skip the account. */
+    accountId: text("account_id"),
+    skipped: boolean("skipped").notNull().default(false),
+    /** Nothing dated earlier is imported. */
+    since: date("since", { mode: "string" }),
+    /** Older history can arrive for a while after this. */
+    chosenAt: timestamp("chosen_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: "bank_accounts_link_fk",
+      columns: [t.userId, t.linkId],
+      foreignColumns: [bankLinks.userId, bankLinks.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bank_accounts_account_fk",
+      columns: [t.userId, t.accountId],
+      foreignColumns: [accounts.userId, accounts.id],
+    }),
+    uniqueIndex("bank_accounts_plaid_idx").on(t.linkId, t.plaidId),
+    uniqueIndex("bank_accounts_account_idx").on(t.userId, t.accountId),
+  ],
+);
 
 export const undoLog = pgTable("undo_log", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),

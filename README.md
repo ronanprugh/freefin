@@ -37,6 +37,21 @@ username or password under Settings. If you forget either, run step 4 again. `pn
 sets a short password that only opens the change-password page. Run step 3 again whenever `db/migrations` changes. Set
 `APP_TIMEZONE` if you're not on US Central time.
 
+## Bank sync
+
+Optional. Each user links their own banks with their own
+[Plaid](https://dashboard.plaid.com/trial-plan) account, and new transactions
+arrive every morning. The app has no Plaid keys of its own.
+
+1. Whoever runs the server runs `pnpm sync:setup` once. It creates the key that
+   encrypts bank access and the password for the daily job, then redeploys.
+2. Each user opens Settings, adds their Plaid client ID and production secret, and
+   links a bank.
+
+Keep `ENCRYPTION_KEY` for as long as banks are linked. Without it they must all be
+linked again. To try Plaid's test banks, run the app locally and choose them when
+adding your keys.
+
 ## Your data stays out of this repository
 
 CSV, OFX and `.env` files and the local database are git-ignored, and CI fails

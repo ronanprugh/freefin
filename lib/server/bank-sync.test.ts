@@ -1,0 +1,385 @@
+/** Bank sync against a stand-in for Plaid. */
+import { and, eq } from "drizzle-orm";
+import { openEmbedded, type DB } from "@/db";
+import * as t from "@/db/schema";
+import * as banks from "./bank-sync";
+import { OWNER_ID } from "./credentials";
+import { commitImport, previewImport } from "./imports";
+import type { Scope } from "./scope";
+import * as store from "./transactions";
+
+vi.stubEnv("ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
+
+const SECRET = "secret0123456789";
+const keys = {
+  clientId: "client0123456789",
+  secret: SECRET,
+  environment: "production" as const,
+};
+
+interface Row {
+  id: string;
+  date: string;
+  amount: number;
+  name: string;
+  account?: string;
+  pending?: boolean;
+  was?: string;
+  authorized?: string;
+}
+let feed: Row[];
+let trades: object[];
+let failWith: Record<string, string>;
+let calls: { path: string; body: Record<string, never> }[];
+
+const answers: Record<string, (body: never) => object> = {
+  "/institutions/get": () => ({ institutions: [] }),
+  "/link/token/create": () => ({ link_token: "link-1" }),
+  "/item/public_token/exchange": () => ({
+    access_token: "access-token-1",
+    item_id: "item-1",
+  }),
+  "/item/remove": () => ({}),
+  "/accounts/get": () => ({
+    accounts: [
+      { account_id: "chk", name: "Checking", mask: "1111", type: "depository" },
+      { account_id: "inv", name: "Brokerage", mask: null, type: "investment" },
+    ],
+  }),
+  "/transactions/get": (body: {
+    start_date: string;
+    options: { offset: number; account_ids: string[] };
+  }) => {
+    const all = feed.filter((r) => r.date >= body.start_date);
+    return {
+      total_transactions: all.length,
+      // Two at a time, so reading page by page is always tested.
+      transactions: all
+        .slice(body.options.offset, body.options.offset + 2)
+        .map((r) => ({
+          transaction_id: r.id,
+          pending_transaction_id: r.was ?? null,
+          account_id: r.account ?? "chk",
+          amount: r.amount,
+          date: r.date,
+          authorized_date: r.authorized ?? null,
+          name: r.name,
+          original_description: r.name.toUpperCase(),
+          merchant_name: r.name,
+          personal_finance_category: { primary: "GENERAL_MERCHANDISE" },
+          pending: r.pending ?? false,
+        })),
+    };
+  },
+  "/investments/transactions/get": () => ({
+    total_investment_transactions: trades.length,
+    investment_transactions: trades,
+  }),
+};
+
+let db: DB;
+let q: Scope;
+const all = () =>
+  db.select().from(t.transactions).where(eq(t.transactions.userId, q.userId));
+const named = async (merchant: string) =>
+  (await all()).filter((r) => r.merchant === merchant);
+const linked = async (
+  target = "new",
+  since = "2026-12-01",
+  investments = "skip",
+) => {
+  await banks.saveKeys(q, keys);
+  const id = await banks.finishLink(q, "public-1", "Sample Bank");
+  const found = await db.select().from(t.bankAccounts);
+  const of = (plaidId: string) => found.find((a) => a.plaidId === plaidId)!.id;
+  await banks.chooseAccounts(q, id, [
+    { id: of("chk"), target, since },
+    { id: of("inv"), target: investments, since },
+  ]);
+  return id;
+};
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-28T18:00:00Z") });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url);
+    const body = JSON.parse(init.body as string);
+    calls.push({ path: pathname, body });
+    const code = failWith[pathname];
+    return code
+      ? Response.json({ error_code: code }, { status: 400 })
+      : Response.json(answers[pathname](body as never));
+  });
+});
+afterAll(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+beforeEach(async () => {
+  vi.setSystemTime(new Date("2026-12-28T18:00:00Z"));
+  db = await openEmbedded();
+  q = { db, userId: OWNER_ID };
+  failWith = {};
+  calls = [];
+  trades = [];
+  feed = [
+    { id: "a", date: "2026-12-20", amount: 12.5, name: "Harbor Books" },
+    { id: "b", date: "2026-12-22", amount: -900, name: "Sample Payroll" },
+    {
+      id: "c",
+      date: "2026-12-27",
+      amount: 40,
+      name: "Blue Door Bistro",
+      pending: true,
+    },
+  ];
+}, 30_000);
+
+it("stores keys and bank access only in encrypted form", async () => {
+  await linked();
+  const [key] = await db.select().from(t.plaidKeys);
+  const [link] = await db.select().from(t.bankLinks);
+  expect(JSON.stringify([key, link])).not.toMatch(/secret0123|access-token/);
+  // A value copied to another user can't be read there.
+  await db.insert(t.users).values({ id: "other", username: "alex" });
+  await db.insert(t.plaidKeys).values({ ...key, userId: "other" });
+  await expect(
+    banks.startLink({ db, userId: "other" }, { kind: "bank" }),
+  ).rejects.toThrow();
+  expect(JSON.stringify(await banks.loadBanks(q))).not.toMatch(
+    /secret0123|access-token|v1\./,
+  );
+});
+
+it("refuses keys that Plaid refuses", async () => {
+  failWith["/institutions/get"] = "INVALID_API_KEYS";
+  await expect(banks.saveKeys(q, keys)).rejects.toThrow(/didn't accept/);
+  expect(await db.select().from(t.plaidKeys)).toEqual([]);
+});
+
+it("adds each transaction once, page by page", async () => {
+  const id = await linked();
+  expect(await banks.syncLink(q, id)).toEqual({
+    added: 3,
+    changed: 0,
+    missing: 0,
+  });
+  expect(await named("Harbor Books")).toMatchObject([{ amountCents: -1250 }]);
+  expect(await named("Sample Payroll")).toMatchObject([{ amountCents: 90000 }]);
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0, changed: 0 });
+  expect(await all()).toHaveLength(3);
+  // A sync that found nothing isn't recorded as an upload.
+  expect(await db.select().from(t.uploads)).toHaveLength(1);
+});
+
+it("keeps a correction when a pending charge posts under a new ID", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  const [meal] = await named("Blue Door Bistro");
+  await store.setCategory(q, [meal.id], "gifts");
+  feed[2] = {
+    id: "c2",
+    was: "c",
+    date: "2026-12-28",
+    amount: 40,
+    name: "Blue Door Bistro",
+  };
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0, changed: 0 });
+  expect(await named("Blue Door Bistro")).toMatchObject([
+    { id: meal.id, categoryId: "gifts", externalId: "c2", status: "posted" },
+  ]);
+});
+
+it("resets a charge whose amount changed when it posted", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  const [meal] = await named("Blue Door Bistro");
+  await store.setCategory(q, [meal.id], "gifts");
+  feed[2] = {
+    id: "c2",
+    was: "c",
+    date: "2026-12-28",
+    amount: 48,
+    name: "Blue Door Bistro",
+  };
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0, changed: 1 });
+  expect(await named("Blue Door Bistro")).toMatchObject([
+    { id: meal.id, amountCents: -4800, reviewReason: "changed" },
+  ]);
+});
+
+it("asks once about a charge the bank removed", async () => {
+  const id = await linked();
+  feed.unshift({ id: "z", date: "2026-12-05", amount: 1, name: "Early" });
+  await banks.syncLink(q, id);
+  feed = feed.filter((r) => r.id !== "a");
+  expect(await banks.syncLink(q, id)).toMatchObject({ missing: 1 });
+  expect(await banks.syncLink(q, id)).toMatchObject({ missing: 0 });
+  const [books] = await named("Harbor Books");
+  expect(books.reviewReason).toBe("missing");
+  await store.acceptReview(q, books.id);
+  expect(await banks.syncLink(q, id)).toMatchObject({ missing: 0 });
+  expect((await named("Harbor Books"))[0].reviewReason).not.toBe("missing");
+});
+
+it("joins an uploaded account without adding anything twice", async () => {
+  const rows = [
+    {
+      account: "Checking",
+      externalId: "csv-1",
+      date: "2026-12-20",
+      amountCents: -1250,
+      description: "HARBOR BOOKS",
+      merchant: "Harbor Books",
+      bankCategory: null,
+      status: "posted" as const,
+    },
+  ];
+  const { digest } = await previewImport(q, rows);
+  await commitImport(q, {
+    fileName: "x.csv",
+    rows,
+    digest,
+    differentRows: [],
+    flagMissing: true,
+  });
+  const [books] = await all();
+  await store.setCategory(q, [books.id], "gifts");
+  const [checking] = await db.select().from(t.accounts);
+  const id = await linked(checking.id, "2026-12-13");
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 2, changed: 0 });
+  expect(await named("Harbor Books")).toMatchObject([
+    { id: books.id, categoryId: "gifts", externalId: "a" },
+  ]);
+  expect(await db.select().from(t.accounts)).toHaveLength(1);
+});
+
+it("imports nothing from before the start date", async () => {
+  // Bought before the start, processed after it.
+  feed[1] = { ...feed[1], authorized: "2026-12-19" };
+  const id = await linked("new", "2026-12-21");
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 1 });
+});
+
+it("goes back to the start at first, then only a month", async () => {
+  const id = await linked("new", "2026-06-01");
+  const from = () =>
+    calls.filter((c) => c.path === "/transactions/get").at(-1)!.body.start_date;
+  await banks.syncLink(q, id);
+  expect(from()).toBe("2026-06-01");
+  vi.setSystemTime(new Date("2026-12-30T18:00:00Z"));
+  await banks.syncLink(q, id);
+  expect(from()).toBe("2026-06-01");
+  vi.setSystemTime(new Date("2027-01-10T18:00:00Z"));
+  await banks.syncLink(q, id);
+  expect(from()).toBe("2026-11-30");
+});
+
+it("syncs investment activity into an investment account", async () => {
+  trades = [
+    {
+      investment_transaction_id: "i1",
+      account_id: "inv",
+      amount: -6.4,
+      date: "2026-12-10",
+      name: "ACORN GROWTH FUND",
+      type: "cash",
+      subtype: "dividend",
+    },
+  ];
+  const id = await linked("skip", "2026-12-01", "new");
+  await banks.syncLink(q, id);
+  expect(await all()).toMatchObject([
+    { amountCents: 640, categoryId: "investment-income" },
+  ]);
+  expect(calls.some((c) => c.path === "/transactions/get")).toBe(false);
+});
+
+it("notes an expired sign-in, and saves what the other half returned", async () => {
+  const id = await linked("new", "2026-12-01", "new");
+  failWith["/investments/transactions/get"] = "ITEM_LOGIN_REQUIRED";
+  await expect(banks.syncLink(q, id)).rejects.toThrow(/sign in again/);
+  expect(await all()).toHaveLength(3);
+  const state = async () => (await banks.loadBanks(q)).links[0];
+  expect(await state()).toMatchObject({ needsSignIn: true, synced: null });
+  failWith = {};
+  await banks.reconnect(q, id);
+  await banks.syncLink(q, id);
+  expect(await state()).toMatchObject({ needsSignIn: false, problem: null });
+});
+
+it("keeps bank access if looking up the accounts fails", async () => {
+  await banks.saveKeys(q, keys);
+  failWith["/accounts/get"] = "INTERNAL_SERVER_ERROR";
+  await expect(banks.finishLink(q, "p", "Sample Bank")).rejects.toThrow();
+  failWith = {};
+  const [link] = await db.select().from(t.bankLinks);
+  await banks.reconnect(q, link.id);
+  expect(await db.select().from(t.bankAccounts)).toHaveLength(2);
+});
+
+it("ends access at Plaid before forgetting a bank", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  await expect(banks.removeKeys(q)).rejects.toThrow(/Unlink/);
+  await expect(
+    banks.saveKeys(q, { ...keys, clientId: "another0123456" }),
+  ).rejects.toThrow(/Unlink/);
+  failWith["/item/remove"] = "INTERNAL_SERVER_ERROR";
+  await expect(banks.unlink(q, id)).rejects.toThrow();
+  expect(await db.select().from(t.bankLinks)).toHaveLength(1);
+  failWith = {};
+  await banks.unlink(q, id);
+  expect(await db.select().from(t.bankLinks)).toEqual([]);
+  expect(await all()).toHaveLength(3);
+});
+
+it("deletes links and keys with everything else", async () => {
+  await banks.syncLink(q, await linked());
+  expect(await banks.endAllAccess(q)).toEqual([]);
+  await store.deleteEverything(q);
+  for (const table of [t.plaidKeys, t.bankLinks, t.bankAccounts, t.accounts])
+    expect(await db.select().from(table)).toEqual([]);
+});
+
+it("keeps users apart, and one failure doesn't stop the rest", async () => {
+  const mineId = await linked();
+  const other: Scope = { db, userId: "other" };
+  await db.insert(t.users).values({ id: "other", username: "alex" });
+  for (const work of [
+    () => banks.syncLink(other, mineId),
+    () => banks.unlink(other, mineId),
+    () => banks.reconnect(other, mineId),
+    () => banks.startLink(other, { linkId: mineId }),
+  ])
+    await expect(work()).rejects.toThrow();
+  const [account] = await db
+    .select()
+    .from(t.bankAccounts)
+    .where(and(eq(t.bankAccounts.plaidId, "chk")));
+  await expect(
+    banks.chooseAccounts(other, mineId, [
+      { id: account.id, target: "new", since: "2026-12-01" },
+    ]),
+  ).rejects.toThrow();
+  expect((await banks.loadBanks(other)).links).toEqual([]);
+
+  // The other user's link is broken: its access can't even be decrypted.
+  const [link] = await db.select().from(t.bankLinks);
+  await db
+    .insert(t.bankLinks)
+    .values({ ...link, id: "broken", userId: "other" });
+  await db.insert(t.accounts).values({ id: "x", userId: "other", name: "X" });
+  await db.insert(t.bankAccounts).values({
+    ...account,
+    id: "y",
+    userId: "other",
+    linkId: "broken",
+    accountId: "x",
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await banks.syncEveryone(db)).toEqual({ synced: 1, failed: 1 });
+  log.mockRestore();
+  expect(await all()).toHaveLength(3);
+});

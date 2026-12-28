@@ -204,7 +204,8 @@ export function DeleteEverything() {
   return (
     <>
       <p className="mt-6 mb-3 text-soft">
-        Delete every transaction, rule and account. Categories stay.
+        Delete every transaction, rule and account, and end access to linked
+        banks. Categories stay.
       </p>
       <button className="button-quiet" onClick={() => setOpen(true)}>
         Delete all data

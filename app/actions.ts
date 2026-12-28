@@ -5,15 +5,18 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { csvProfiles } from "@/db/schema";
+import { addDays } from "@/lib/dates";
 import { hasCondition } from "@/lib/classify";
 import { passwordProblem, usernameProblem } from "@/lib/password-rules";
 import { changeSignIn, requireUser, signIn, signOut } from "@/lib/server/auth";
+import * as banks from "@/lib/server/bank-sync";
 import {
   commitImport,
   previewImport,
   StalePreviewError,
   type ImportPreview,
 } from "@/lib/server/imports";
+import { currentDay } from "@/lib/server/review";
 import { mine, type Scope } from "@/lib/server/scope";
 import * as store from "@/lib/server/transactions";
 import type { ColumnMapping } from "@/lib/types";
@@ -47,7 +50,11 @@ async function run<S extends z.ZodType, T>(
     if (refresh) revalidatePath("/", "layout");
     return { ok: true, ...result };
   } catch (e) {
-    if (e instanceof store.UserError) return { ok: false, message: e.message };
+    if (e instanceof store.UserError) {
+      // A failed sync leaves a note on the bank.
+      if (refresh) revalidatePath("/", "layout");
+      return { ok: false, message: e.message };
+    }
     // Database errors can quote bank data, so only the type is logged.
     console.error("Action failed:", e instanceof Error ? e.name : "unknown");
     return { ok: false, message: "That didn't save. Try again." };
@@ -387,8 +394,117 @@ export async function deleteEverythingAction(input: unknown) {
     z.literal("delete everything", 'Type "delete everything" to confirm.'),
     input,
     async (q) => {
+      const open = await banks.endAllAccess(q);
       await store.deleteEverything(q);
-      return done("All transactions, rules and accounts were deleted.");
+      return done(
+        open.length
+          ? `Everything here was deleted, but Plaid didn't confirm ending access to ${open.join(", ")}. Remove it in your Plaid dashboard.`
+          : "All transactions, rules, accounts and bank links were deleted.",
+      );
     },
   );
+}
+
+// Bank sync
+
+const outcome = (r: banks.SyncResult) => {
+  const review = r.changed + r.missing;
+  return (
+    (r.added ? `${plural(r.added)} added.` : "No new transactions.") +
+    (review ? ` ${review} to check in Review.` : "")
+  );
+};
+
+export async function savePlaidKeysAction(input: unknown) {
+  return run(
+    z.object({
+      clientId: z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9]{10,64}$/i, "That client ID doesn't look right."),
+      secret: z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9]{10,128}$/i, "That secret doesn't look right."),
+      environment: z.enum(["production", "sandbox"]),
+    }),
+    input,
+    async (q, v) => {
+      await banks.saveKeys(q, v);
+      return done("Plaid keys saved.");
+    },
+  );
+}
+
+export async function removePlaidKeysAction() {
+  return run(z.undefined(), undefined, async (q) => {
+    await banks.removeKeys(q);
+    return done("Plaid keys removed.");
+  });
+}
+
+export async function startBankLinkAction(input: unknown) {
+  return run(
+    z.union([
+      z.object({ kind: z.enum(["bank", "investment"]) }),
+      z.object({ linkId: id }),
+    ]),
+    input,
+    async (q, v) => ({ message: "", data: await banks.startLink(q, v) }),
+    false,
+  );
+}
+
+export async function finishBankLinkAction(input: unknown) {
+  return run(
+    z.object({
+      publicToken: z.string().min(1).max(500),
+      name: z.string().trim().min(1).max(80).catch("Bank"),
+    }),
+    input,
+    async (q, v) => ({
+      message: `${v.name} linked.`,
+      data: await banks.finishLink(q, v.publicToken, v.name),
+    }),
+  );
+}
+
+export async function reconnectBankAction(input: unknown) {
+  return run(id, input, async (q, linkId) => {
+    await banks.reconnect(q, linkId);
+    return done(outcome(await banks.syncLink(q, linkId)));
+  });
+}
+
+export async function chooseBankAccountsAction(input: unknown) {
+  return run(
+    z.object({
+      linkId: id,
+      choices: z
+        .array(z.object({ id, target: id, since: day }))
+        .min(1)
+        .max(100),
+    }),
+    input,
+    async (q, v) => {
+      const oldest = addDays(currentDay(), -730);
+      if (v.choices.some((c) => c.since < oldest || c.since > currentDay()))
+        throw new store.UserError("Choose a start date in the last two years.");
+      await banks.chooseAccounts(q, v.linkId, v.choices);
+      return done("Accounts saved.");
+    },
+  );
+}
+
+export async function syncBankAction(input: unknown) {
+  return run(id, input, async (q, linkId) =>
+    done(outcome(await banks.syncLink(q, linkId))),
+  );
+}
+
+export async function unlinkBankAction(input: unknown) {
+  return run(id, input, async (q, linkId) => {
+    await banks.unlink(q, linkId);
+    return done("Bank unlinked. Its transactions stay here.");
+  });
 }

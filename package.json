@@ -19,6 +19,7 @@
     "test:ci": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/db-migrate.ts",
+    "sync:setup": "tsx scripts/setup-sync.ts",
     "password:hash": "tsx scripts/hash-password.ts",
     "password:set": "H=$(tsx scripts/hash-password.ts) && printf %s \"$H\" | vercel env add APP_PASSWORD_HASH production --force && vercel deploy --prod",
     "password:temporary": "H=$(tsx scripts/hash-password.ts --temporary) && printf %s \"$H\" | vercel env add APP_PASSWORD_HASH production --force && vercel deploy --prod"

@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOutAction } from "@/app/actions";
+import { BankSync } from "@/components/bank-sync";
 import {
   AccountKinds,
   CategoryManager,
   DeleteEverything,
 } from "@/components/settings";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
+import { loadBanks } from "@/lib/server/bank-sync";
 import {
   countByCategory,
   loadAccounts,
@@ -14,13 +16,16 @@ import {
 } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Settings" };
+// A first sync can bring in two years of history.
+export const maxDuration = 300;
 
 export default async function SettingsPage() {
-  await requireUser();
-  const [categories, counts, accounts] = await Promise.all([
+  const q = await requireUser();
+  const [categories, counts, accounts, banks] = await Promise.all([
     loadCategories(),
     countByCategory(),
     loadAccounts(),
+    loadBanks(q),
   ]);
   return (
     <div className="page grid gap-10">
@@ -30,6 +35,10 @@ export default async function SettingsPage() {
           Rules
         </Link>
       </div>
+      <section id="banks">
+        <h2>Bank sync</h2>
+        <BankSync banks={banks} />
+      </section>
       <section>
         <h2>Categories</h2>
         <CategoryManager

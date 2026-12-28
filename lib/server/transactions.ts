@@ -9,6 +9,8 @@ import {
   splits,
   transactions,
   undoLog,
+  bankLinks,
+  plaidKeys,
   uploads,
 } from "@/db/schema";
 import { classify, ruleMatches } from "@/lib/classify";
@@ -252,7 +254,8 @@ export async function acceptReview(q: Scope, id: string) {
     // Keeping a missing transaction says nothing about its category.
     const rejudge = t.reviewReason === "missing";
     const next = rejudge
-      ? { reviewReason: openQuestion(t) }
+      ? // Without its bank ID, a daily sync won't ask about it again.
+        { reviewReason: openQuestion(t), externalId: null }
       : {
           categorySource: "manual" as const,
           ruleId: null,
@@ -625,6 +628,8 @@ export async function deleteEverything(q: Scope) {
       csvProfiles,
       undoLog,
       uploads,
+      bankLinks,
+      plaidKeys,
       accounts,
     ])
       await tx.db.delete(table).where(mine(tx, table));

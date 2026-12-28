@@ -1,5 +1,8 @@
 export type CategoryKind = "expense" | "income" | "transfer";
 export type AccountKind = "bank" | "investment";
+export type PlaidEnvironment = "production" | "sandbox";
+/** Why a linked bank isn't syncing. */
+export type BankProblem = "sign-in" | "keys" | "waiting" | "error";
 export type CategorySource =
   | "manual"
   | "personal"
@@ -54,6 +57,8 @@ export interface IncomingRow {
   merchant: string | null;
   bankCategory: string | null;
   status: TxnStatus;
+  /** The ID this transaction had while it was pending, if the bank says. */
+  pendingId?: string | null;
 }
 
 export interface SplitPart {

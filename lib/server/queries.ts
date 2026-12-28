@@ -3,6 +3,7 @@ import { and, count, desc, eq, gte, lt } from "drizzle-orm";
 import { cache } from "react";
 import {
   accounts,
+  bankLinks,
   categories,
   merchantNames,
   rules,
@@ -93,7 +94,25 @@ export async function loadShell() {
     .where(mine(q, undoLog))
     .orderBy(desc(undoLog.id))
     .limit(1);
-  return { review: review.n, undo: undo?.label ?? null };
+  const links = await q.db
+    .select({
+      name: bankLinks.name,
+      problem: bankLinks.problem,
+      syncedAt: bankLinks.syncedAt,
+    })
+    .from(bankLinks)
+    .where(mine(q, bankLinks));
+  // Other failures often clear up by the next day.
+  const stale = new Date().getTime() - 3 * 86_400_000;
+  const stoppedBanks = links
+    .filter(
+      (l) =>
+        l.problem === "sign-in" ||
+        l.problem === "keys" ||
+        (l.problem && l.syncedAt && l.syncedAt.getTime() < stale),
+    )
+    .map((l) => l.name);
+  return { review: review.n, undo: undo?.label ?? null, stoppedBanks };
 }
 
 export async function loadTxns(

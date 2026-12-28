@@ -34,6 +34,9 @@ export const dayNumber = (date: string) => Date.parse(date) / 86_400_000;
 export const daysApart = (a: string, b: string) =>
   Math.abs(dayNumber(a) - dayNumber(b));
 
+export const addDays = (date: string, n: number) =>
+  new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
+
 export function today(timeZone = "America/Chicago", now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,

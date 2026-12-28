@@ -1,0 +1,229 @@
+import "server-only";
+import { z } from "zod";
+import { plaidInvestment, plaidTransaction } from "@/lib/import/plaid";
+import type { BankProblem, PlaidEnvironment } from "@/lib/types";
+
+export interface PlaidLogin {
+  clientId: string;
+  secret: string;
+  environment: PlaidEnvironment;
+}
+
+export class PlaidError extends Error {
+  constructor(readonly code: string) {
+    super(`Plaid: ${code}`);
+    this.name = `PlaidError ${code}`;
+  }
+}
+
+const SIGN_IN = new Set([
+  "ITEM_LOGIN_REQUIRED",
+  "PENDING_EXPIRATION",
+  "PENDING_DISCONNECT",
+  "ACCESS_NOT_GRANTED",
+  "NO_ACCOUNTS",
+  "INVALID_CREDENTIALS",
+  "INVALID_MFA",
+  "ITEM_LOCKED",
+  "USER_SETUP_REQUIRED",
+  "USER_PERMISSION_REVOKED",
+]);
+const KEYS = new Set([
+  "INVALID_API_KEYS",
+  "UNAUTHORIZED_ENVIRONMENT",
+  "MISSING_FIELDS",
+]);
+
+export function problemOf(e: unknown): BankProblem {
+  if (!(e instanceof PlaidError)) return "error";
+  if (SIGN_IN.has(e.code)) return "sign-in";
+  if (KEYS.has(e.code)) return "keys";
+  return e.code === "PRODUCT_NOT_READY" ? "waiting" : "error";
+}
+
+const baseUrl = (environment: PlaidEnvironment) =>
+  (process.env.NODE_ENV !== "production" && process.env.PLAID_URL) ||
+  `https://${environment}.plaid.com`;
+
+/** One call to Plaid. Errors carry Plaid's code and never the request. */
+async function call<S extends z.ZodType>(
+  login: PlaidLogin,
+  path: string,
+  body: object,
+  answer: S,
+): Promise<z.output<S>> {
+  let response: Response;
+  let json: unknown;
+  try {
+    response = await fetch(baseUrl(login.environment) + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "PLAID-CLIENT-ID": login.clientId,
+        "PLAID-SECRET": login.secret,
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(45_000),
+    });
+    json = await response.json();
+  } catch {
+    throw new PlaidError("UNREACHABLE");
+  }
+  if (!response.ok) {
+    const code = z.object({ error_code: z.string() }).safeParse(json);
+    throw new PlaidError(code.success ? code.data.error_code : "UNKNOWN");
+  }
+  const parsed = answer.safeParse(json);
+  if (!parsed.success) throw new PlaidError("UNREADABLE");
+  return parsed.data;
+}
+
+/** Throws unless Plaid accepts these keys. */
+export const checkLogin = (login: PlaidLogin) =>
+  call(
+    login,
+    "/institutions/get",
+    { count: 1, offset: 0, country_codes: ["US"] },
+    z.object({}),
+  );
+
+export type LinkKind = "bank" | "investment";
+
+/** Starts Plaid's own window, for a new bank or to sign in again to one. */
+export async function createLinkToken(
+  login: PlaidLogin,
+  clientUserId: string,
+  target: { kind: LinkKind } | { accessToken: string },
+): Promise<string> {
+  const products =
+    "kind" in target
+      ? {
+          products: [target.kind === "bank" ? "transactions" : "investments"],
+          optional_products: [
+            target.kind === "bank" ? "investments" : "transactions",
+          ],
+          // It can't be raised later without linking again.
+          transactions: { days_requested: 730 },
+        }
+      : { access_token: target.accessToken };
+  const { link_token } = await call(
+    login,
+    "/link/token/create",
+    {
+      client_name: "Spend Sorter",
+      language: "en",
+      country_codes: ["US"],
+      user: { client_user_id: clientUserId },
+      ...products,
+    },
+    z.object({ link_token: z.string() }),
+  );
+  return link_token;
+}
+
+export const exchangePublicToken = (login: PlaidLogin, publicToken: string) =>
+  call(
+    login,
+    "/item/public_token/exchange",
+    { public_token: publicToken },
+    z.object({ access_token: z.string(), item_id: z.string() }),
+  );
+
+export const getAccounts = async (login: PlaidLogin, accessToken: string) =>
+  (
+    await call(
+      login,
+      "/accounts/get",
+      { access_token: accessToken },
+      z.object({
+        accounts: z.array(
+          z.object({
+            account_id: z.string(),
+            name: z.string(),
+            mask: z.string().nullish(),
+            type: z.string(),
+          }),
+        ),
+      }),
+    )
+  ).accounts;
+
+/** Ends Plaid's access to the bank. */
+export async function removeItem(login: PlaidLogin, accessToken: string) {
+  try {
+    await call(
+      login,
+      "/item/remove",
+      { access_token: accessToken },
+      z.object({}),
+    );
+  } catch (e) {
+    const gone = ["ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"];
+    if (!(e instanceof PlaidError && gone.includes(e.code))) throw e;
+  }
+}
+
+const PAGE = 500;
+
+/** Every row in a date range. Starts over if the total moves while reading. */
+async function readAll<T>(
+  page: (offset: number) => Promise<{ total: number; rows: T[] }>,
+): Promise<T[]> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const first = await page(0);
+    const rows = first.rows;
+    let steady = true;
+    while (steady && rows.length < first.total) {
+      const next = await page(rows.length);
+      steady = next.total === first.total && next.rows.length > 0;
+      rows.push(...next.rows);
+    }
+    if (steady && rows.length === first.total) return rows;
+  }
+  throw new PlaidError("CHANGED_WHILE_READING");
+}
+
+interface Range {
+  accessToken: string;
+  accountIds: string[];
+  from: string;
+  to: string;
+}
+const rangeBody = (r: Range, offset: number, options = {}) => ({
+  access_token: r.accessToken,
+  start_date: r.from,
+  end_date: r.to,
+  options: { account_ids: r.accountIds, count: PAGE, offset, ...options },
+});
+
+export const getTransactions = (login: PlaidLogin, range: Range) =>
+  readAll(async (offset) => {
+    const r = await call(
+      login,
+      "/transactions/get",
+      rangeBody(range, offset, { include_original_description: true }),
+      z.object({
+        total_transactions: z.number(),
+        transactions: z.array(plaidTransaction),
+      }),
+    );
+    return { total: r.total_transactions, rows: r.transactions };
+  });
+
+export const getInvestments = (login: PlaidLogin, range: Range) =>
+  readAll(async (offset) => {
+    const r = await call(
+      login,
+      "/investments/transactions/get",
+      rangeBody(range, offset),
+      z.object({
+        total_investment_transactions: z.number(),
+        investment_transactions: z.array(plaidInvestment),
+      }),
+    );
+    return {
+      total: r.total_investment_transactions,
+      rows: r.investment_transactions,
+    };
+  });

@@ -32,6 +32,9 @@ const tables = {
   merchantNames: t.merchantNames,
   csvProfiles: t.csvProfiles,
   uploads: t.uploads,
+  plaidKeys: t.plaidKeys,
+  bankLinks: t.bankLinks,
+  bankAccounts: t.bankAccounts,
   undoLog: t.undoLog,
 };
 /** Everything a user owns, in a stable order. */
@@ -65,6 +68,27 @@ beforeAll(async () => {
   for (const q of [a, b]) {
     // The same bank IDs and account names must not collide.
     expect((await upload(q)).added).toBe(rows.length);
+    const [{ userId }] = await db
+      .insert(t.plaidKeys)
+      .values({
+        userId: q.userId,
+        clientId: "c",
+        secret: "s",
+        environment: "production",
+      })
+      .returning();
+    const linkId = `link-${userId}`;
+    await db
+      .insert(t.bankLinks)
+      .values({ id: linkId, userId, itemId: "i", name: "B", accessToken: "x" });
+    await db.insert(t.bankAccounts).values({
+      id: `bank-${userId}`,
+      userId,
+      linkId,
+      plaidId: "p",
+      name: "Checking",
+      investment: false,
+    });
     const parcel = await find(q, "Parcel Supply");
     await store.saveRule(q, {
       conditions: { text: "coffee" },

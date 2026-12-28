@@ -6,7 +6,8 @@ import { UNCATEGORIZED } from "@/lib/types";
 
 type Row = typeof transactions.$inferSelect;
 
-export const currentDay = () => today(process.env.APP_TIMEZONE || undefined);
+export const currentDay = (now?: Date) =>
+  today(process.env.APP_TIMEZONE || undefined, now);
 
 /**
  * Review only asks what a transaction was for a month. Older ones count as

@@ -63,6 +63,19 @@ are public, so a short or shared password must never reach transactions.
 **WebSocket database driver.** Neon's HTTP driver has no interactive
 transactions, and a half-saved upload is unacceptable.
 
-**Manual uploads for now.** Claude's linked bank accounts can't be used in
-scheduled tasks (checked December 2026). `commitImport` takes plain rows, so an
-automatic source can call it later.
+**Each user brings their own Plaid account.** The app has no Plaid keys, so its
+owner never pays for or answers for someone else's bank access. Claude's linked
+bank accounts can't be used in scheduled tasks (checked December 2026).
+
+**Plaid's list, not its change feed.** `/transactions/get` over recent dates looks
+like an upload, so one importer serves both. `/transactions/sync` would need a
+second way to apply changes, and a cursor that can get out of step.
+
+**A sync decides uncertain matches itself.** It only pairs a new row with one that
+the bank no longer lists, and the result goes to Review with the old category.
+
+**A removed charge is asked about once.** Keeping it clears its bank ID, or the
+daily sync would ask again every day.
+
+**Test banks work only in a local copy.** Made-up transactions must never mix with
+real ones.

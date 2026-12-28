@@ -1,0 +1,484 @@
+import "server-only";
+import { asc, eq, max } from "drizzle-orm";
+import type { DB } from "@/db";
+import {
+  accounts,
+  bankAccounts,
+  bankLinks,
+  plaidKeys,
+  transactions,
+} from "@/db/schema";
+import { addDays } from "@/lib/dates";
+import { fromInvestment, fromTransaction } from "@/lib/import/plaid";
+import type { BankProblem, IncomingRow, PlaidEnvironment } from "@/lib/types";
+import { sha256 } from "./credentials";
+import { commitImport } from "./imports";
+import * as plaid from "./plaid";
+import { currentDay } from "./review";
+import { inTransaction, mine, type Scope } from "./scope";
+import { canSync, seal, unseal } from "./secrets";
+import { UserError } from "./transactions";
+
+type Link = typeof bankLinks.$inferSelect;
+
+const keysOwner = (q: Scope) => `plaid-keys:${q.userId}`;
+const linkOwner = (q: Scope, itemId: string) =>
+  `bank-link:${q.userId}:${itemId}`;
+const tokenOf = (q: Scope, link: Link) =>
+  unseal(link.accessToken, linkOwner(q, link.itemId));
+
+const PROBLEMS: Record<BankProblem, string> = {
+  "sign-in": "Your bank wants you to sign in again.",
+  keys: "Plaid didn't accept your client ID and secret.",
+  waiting: "Plaid is still getting your history. Try again in a few minutes.",
+  error: "Plaid couldn't do that right now. Try again later.",
+};
+/** Turns a Plaid failure into something the user can act on. */
+async function asking<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    if (e instanceof plaid.PlaidError)
+      throw new UserError(PROBLEMS[plaid.problemOf(e)]);
+    throw e;
+  }
+}
+
+// The user's own Plaid account
+
+async function findLogin(q: Scope): Promise<plaid.PlaidLogin | null> {
+  const [row] = await q.db.select().from(plaidKeys).where(mine(q, plaidKeys));
+  if (!row) return null;
+  return {
+    clientId: row.clientId,
+    environment: row.environment,
+    secret: unseal(row.secret, keysOwner(q)),
+  };
+}
+async function login(q: Scope): Promise<plaid.PlaidLogin> {
+  const found = await findLogin(q);
+  if (!found) throw new UserError("Add your Plaid keys first.");
+  return found;
+}
+
+const linksOf = (q: Scope) =>
+  q.db
+    .select()
+    .from(bankLinks)
+    .where(mine(q, bankLinks))
+    .orderBy(asc(bankLinks.createdAt));
+
+async function oneLink(q: Scope, id: string): Promise<Link> {
+  const [link] = await q.db
+    .select()
+    .from(bankLinks)
+    .where(mine(q, bankLinks, eq(bankLinks.id, id)));
+  if (!link) throw new UserError("That bank isn't linked anymore.");
+  return link;
+}
+
+export async function saveKeys(q: Scope, keys: plaid.PlaidLogin) {
+  if (!canSync()) throw new UserError("Bank sync isn't set up on this server.");
+  if (keys.environment === "sandbox" && process.env.NODE_ENV === "production")
+    throw new UserError("Test banks only work in a local copy of the app.");
+  const [old] = await q.db.select().from(plaidKeys).where(mine(q, plaidKeys));
+  const moved =
+    old &&
+    (old.clientId !== keys.clientId || old.environment !== keys.environment);
+  // Bank access belongs to the Plaid account that it was granted to.
+  if (moved && (await linksOf(q)).length)
+    throw new UserError(
+      "Your linked banks belong to your current Plaid account. Unlink them before switching to another.",
+    );
+  await asking(plaid.checkLogin(keys));
+  const row = {
+    clientId: keys.clientId,
+    environment: keys.environment,
+    secret: seal(keys.secret, keysOwner(q)),
+  };
+  await q.db
+    .insert(plaidKeys)
+    .values({ userId: q.userId, ...row })
+    .onConflictDoUpdate({ target: plaidKeys.userId, set: row });
+}
+
+export async function removeKeys(q: Scope) {
+  if ((await linksOf(q)).length)
+    throw new UserError("Unlink your banks before removing your keys.");
+  await q.db.delete(plaidKeys).where(mine(q, plaidKeys));
+}
+
+// Linking a bank
+
+export async function startLink(
+  q: Scope,
+  target: { kind: plaid.LinkKind } | { linkId: string },
+): Promise<string> {
+  const keys = await login(q);
+  // Plaid only needs something that tells users apart.
+  const who = sha256(`plaid-user:${q.userId}`);
+  return asking(
+    plaid.createLinkToken(
+      keys,
+      who,
+      "kind" in target
+        ? target
+        : { accessToken: tokenOf(q, await oneLink(q, target.linkId)) },
+    ),
+  );
+}
+
+async function refreshAccounts(q: Scope, link: Link, keys: plaid.PlaidLogin) {
+  const found = await plaid.getAccounts(keys, tokenOf(q, link));
+  for (const a of found) {
+    const facts = { name: a.name.slice(0, 80), mask: a.mask?.slice(0, 10) };
+    await q.db
+      .insert(bankAccounts)
+      .values({
+        id: crypto.randomUUID(),
+        userId: q.userId,
+        linkId: link.id,
+        plaidId: a.account_id,
+        investment: ["investment", "brokerage"].includes(a.type),
+        ...facts,
+      })
+      .onConflictDoUpdate({
+        target: [bankAccounts.linkId, bankAccounts.plaidId],
+        set: facts,
+      });
+  }
+}
+
+export async function finishLink(
+  q: Scope,
+  publicToken: string,
+  name: string,
+): Promise<string> {
+  const keys = await login(q);
+  const { access_token, item_id } = await asking(
+    plaid.exchangePublicToken(keys, publicToken),
+  );
+  // Saved before anything else can fail: Plaid never shows this token again,
+  // and the connection counts against the user's limit either way.
+  const [link] = await q.db
+    .insert(bankLinks)
+    .values({
+      id: crypto.randomUUID(),
+      userId: q.userId,
+      itemId: item_id,
+      name,
+      accessToken: seal(access_token, linkOwner(q, item_id)),
+    })
+    .returning();
+  await asking(refreshAccounts(q, link, keys));
+  return link.id;
+}
+
+/** After signing in again, or when the first look at the accounts failed. */
+export async function reconnect(q: Scope, linkId: string) {
+  const link = await oneLink(q, linkId);
+  await asking(refreshAccounts(q, link, await login(q)));
+  await q.db
+    .update(bankLinks)
+    .set({ problem: null })
+    .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
+}
+
+export interface AccountChoice {
+  id: string;
+  /** "new", "skip", or the id of an account that already exists here. */
+  target: string;
+  since: string;
+}
+
+export async function chooseAccounts(
+  q: Scope,
+  linkId: string,
+  choices: AccountChoice[],
+) {
+  await inTransaction(q, async (tx) => {
+    const own = await tx.db.select().from(accounts).where(mine(tx, accounts));
+    const linked = await tx.db
+      .select()
+      .from(bankAccounts)
+      .where(mine(tx, bankAccounts));
+    const here = new Map(
+      linked.filter((a) => a.linkId === linkId).map((a) => [a.id, a]),
+    );
+    const taken = new Set(
+      linked.filter((a) => a.linkId !== linkId).map((a) => a.accountId),
+    );
+    const names = new Set(own.map((a) => a.name));
+    // Cleared first, so two accounts can trade places.
+    await tx.db
+      .update(bankAccounts)
+      .set({ accountId: null })
+      .where(mine(tx, bankAccounts, eq(bankAccounts.linkId, linkId)));
+
+    for (const c of choices) {
+      const a = here.get(c.id);
+      if (!a) throw new UserError("That account isn't linked anymore.");
+      const skipped = c.target === "skip";
+      let accountId: string | null = null;
+      if (c.target === "new") {
+        const base = a.mask ? `${a.name} ${a.mask}` : a.name;
+        let name = names.has(a.name) ? base : a.name;
+        for (let n = 2; names.has(name); n++) name = `${base} (${n})`;
+        names.add(name);
+        accountId = crypto.randomUUID();
+        await tx.db.insert(accounts).values({
+          id: accountId,
+          userId: tx.userId,
+          name,
+          kind: a.investment ? "investment" : "bank",
+        });
+      } else if (!skipped) {
+        if (!own.some((o) => o.id === c.target))
+          throw new UserError("That account doesn't exist.");
+        if (taken.has(c.target))
+          throw new UserError(
+            "Two bank accounts can't fill the same account here.",
+          );
+        accountId = c.target;
+        taken.add(accountId);
+      }
+      const same = accountId === a.accountId && c.since === a.since;
+      await tx.db
+        .update(bankAccounts)
+        .set({
+          accountId,
+          skipped,
+          since: skipped ? null : c.since,
+          chosenAt: same ? a.chosenAt : new Date(),
+        })
+        .where(mine(tx, bankAccounts, eq(bankAccounts.id, a.id)));
+    }
+  });
+}
+
+export async function unlink(q: Scope, linkId: string) {
+  const link = await oneLink(q, linkId);
+  await asking(plaid.removeItem(await login(q), tokenOf(q, link)));
+  await q.db
+    .delete(bankLinks)
+    .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
+}
+
+/** Ends access to every bank. Returns the ones Plaid didn't confirm. */
+export async function endAllAccess(q: Scope): Promise<string[]> {
+  const failed: string[] = [];
+  for (const link of await linksOf(q))
+    try {
+      await plaid.removeItem(await login(q), tokenOf(q, link));
+    } catch {
+      failed.push(link.name);
+    }
+  return failed;
+}
+
+// Syncing
+
+/** Banks revise recent transactions, so each sync looks back this far. */
+const LOOK_BACK_DAYS = 30;
+/** Plaid can deliver older history for days after linking. */
+const SETTLING_DAYS = 7;
+const DAY_MS = 86_400_000;
+
+export interface SyncResult {
+  added: number;
+  changed: number;
+  missing: number;
+}
+
+/** Brings in one bank's transactions. Throws after noting any problem. */
+export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
+  const link = await oneLink(q, linkId);
+  const total: SyncResult = { added: 0, changed: 0, missing: 0 };
+  const chosen = await q.db
+    .select({ bank: bankAccounts, name: accounts.name })
+    .from(bankAccounts)
+    .innerJoin(accounts, eq(accounts.id, bankAccounts.accountId))
+    .where(mine(q, bankAccounts, eq(bankAccounts.linkId, linkId)));
+  if (!chosen.length) return total;
+
+  const now = new Date();
+  const lookBack = link.syncedAt
+    ? addDays(currentDay(link.syncedAt), -LOOK_BACK_DAYS)
+    : null;
+  const from = new Map(
+    chosen.map(({ bank }) => {
+      const since = bank.since!;
+      const settling =
+        !bank.chosenAt ||
+        now.getTime() - bank.chosenAt.getTime() < SETTLING_DAYS * DAY_MS;
+      const start = settling || !lookBack || lookBack < since;
+      return [bank.plaidId, start ? since : lookBack];
+    }),
+  );
+  const names = new Map(chosen.map((c) => [c.bank.plaidId, c.name]));
+
+  const rows: IncomingRow[] = [];
+  let failure: unknown = null;
+  for (const investment of [false, true]) {
+    const ids = chosen
+      .filter((c) => c.bank.investment === investment)
+      .map((c) => c.bank.plaidId);
+    if (!ids.length) continue;
+    try {
+      const keys = await login(q);
+      const range = {
+        accessToken: tokenOf(q, link),
+        accountIds: ids,
+        from: ids.map((id) => from.get(id)!).sort()[0],
+        to: currentDay(now),
+      };
+      const found = investment
+        ? (await plaid.getInvestments(keys, range)).map((t) => ({
+            id: t.account_id,
+            row: fromInvestment(t, names.get(t.account_id) ?? ""),
+          }))
+        : (await plaid.getTransactions(keys, range)).map((t) => ({
+            id: t.account_id,
+            row: fromTransaction(t, names.get(t.account_id) ?? ""),
+          }));
+      // A purchase from before the start can post after it.
+      for (const { id, row } of found)
+        if (row.account && row.date >= from.get(id)!) rows.push(row);
+    } catch (e) {
+      failure ??= e;
+    }
+  }
+
+  if (rows.length) {
+    const r = await commitImport(q, {
+      fileName: `${link.name} sync`,
+      rows,
+      digest: null,
+      differentRows: [],
+      flagMissing: true,
+    });
+    total.added = r.added;
+    total.changed = r.changed;
+    total.missing = r.missing;
+  }
+  await q.db
+    .update(bankLinks)
+    .set(
+      failure
+        ? { problem: plaid.problemOf(failure) }
+        : { problem: null, syncedAt: now },
+    )
+    .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
+  if (failure) {
+    if (failure instanceof plaid.PlaidError)
+      throw new UserError(PROBLEMS[plaid.problemOf(failure)]);
+    throw failure;
+  }
+  return total;
+}
+
+/**
+ * The daily job. It has no signed-in user, so this is the one place that looks
+ * across users, and only to find whose banks to sync.
+ */
+export async function syncEveryone(db: DB) {
+  const all = await db
+    .select({ id: bankLinks.id, userId: bankLinks.userId })
+    .from(bankLinks)
+    .orderBy(asc(bankLinks.syncedAt));
+  let failed = 0;
+  for (const link of all)
+    try {
+      await syncLink({ db, userId: link.userId }, link.id);
+    } catch (e) {
+      failed++;
+      // Bank details could be in the message, so only the type is logged.
+      console.error("Sync failed:", e instanceof Error ? e.name : "unknown");
+    }
+  return { synced: all.length - failed, failed };
+}
+
+// For the settings screen. Nothing secret leaves here.
+
+export interface BanksView {
+  ready: boolean;
+  sandboxAllowed: boolean;
+  keys: { clientIdEnd: string; environment: PlaidEnvironment } | null;
+  links: {
+    id: string;
+    name: string;
+    problem: string | null;
+    needsSignIn: boolean;
+    synced: string | null;
+    accounts: {
+      id: string;
+      name: string;
+      mask: string | null;
+      accountId: string | null;
+      skipped: boolean;
+      since: string | null;
+    }[];
+  }[];
+  /** Accounts here, with the day of each one's newest transaction. */
+  own: { id: string; name: string; latest: string | null }[];
+  today: string;
+}
+
+export async function loadBanks(q: Scope): Promise<BanksView> {
+  const [[keys], links, linked, own] = await Promise.all([
+    q.db.select().from(plaidKeys).where(mine(q, plaidKeys)),
+    linksOf(q),
+    q.db
+      .select()
+      .from(bankAccounts)
+      .where(mine(q, bankAccounts))
+      .orderBy(asc(bankAccounts.name)),
+    q.db
+      .select({
+        id: accounts.id,
+        name: accounts.name,
+        latest: max(transactions.date),
+      })
+      .from(accounts)
+      .leftJoin(transactions, eq(transactions.accountId, accounts.id))
+      .where(mine(q, accounts))
+      .groupBy(accounts.id, accounts.name)
+      .orderBy(accounts.name),
+  ]);
+  const when = new Intl.DateTimeFormat("en-US", {
+    timeZone: process.env.APP_TIMEZONE || "America/Chicago",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return {
+    ready: canSync(),
+    sandboxAllowed: process.env.NODE_ENV !== "production",
+    keys: keys
+      ? {
+          clientIdEnd: keys.clientId.slice(-4),
+          environment: keys.environment,
+        }
+      : null,
+    links: links.map((l) => ({
+      id: l.id,
+      name: l.name,
+      problem: l.problem && PROBLEMS[l.problem],
+      needsSignIn: l.problem === "sign-in",
+      synced: l.syncedAt && when.format(l.syncedAt),
+      accounts: linked
+        .filter((a) => a.linkId === l.id)
+        .map(({ id, name, mask, accountId, skipped, since }) => ({
+          id,
+          name,
+          mask,
+          accountId,
+          skipped,
+          since,
+        })),
+    })),
+    own,
+    today: currentDay(),
+  };
+}
