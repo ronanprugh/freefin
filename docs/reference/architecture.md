@@ -31,6 +31,8 @@ to `commitImport` with no digest, since nobody previews them. Matching, rules an
 Review then work as they do for a file.
 
 - `lib/server/plaid.ts` is the only code that talks to Plaid.
+- `lib/server/prices.ts` reads past share prices, and `lib/holdings.ts` turns them into
+  past account values.
 - `lib/server/secrets.ts` encrypts the user's Plaid secret and each bank's access
   token. The user's id is part of the encryption, so a copied value won't open.
 - Each sync looks back 30 days from the last one. For a week after accounts are

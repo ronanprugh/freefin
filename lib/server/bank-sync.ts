@@ -23,11 +23,13 @@ import {
 import { builtInLogo } from "@/lib/bank-logos";
 import { addDays } from "@/lib/dates";
 import { fromInvestment, fromTransaction } from "@/lib/import/plaid";
+import { positionsOn, valueOf } from "@/lib/holdings";
 import { monthsBefore } from "@/lib/net-worth";
 import type { BankProblem, IncomingRow, PlaidEnvironment } from "@/lib/types";
 import { sha256 } from "./credentials";
 import { commitImport } from "./imports";
 import * as plaid from "./plaid";
+import { loadPrices } from "./prices";
 import { currentDay } from "./review";
 import { inTransaction, mine, type Scope } from "./scope";
 import { canSync, seal, unseal } from "./secrets";
@@ -200,6 +202,47 @@ async function saveBalances(
 }
 
 /**
+ * What an investment account was worth on each day, from its shares and past
+ * prices. Null when the bank or the price source doesn't give enough.
+ */
+async function valuesOn(
+  days: string[],
+  known: { day: string; cents: number },
+  keys: plaid.PlaidLogin,
+  accessToken: string,
+  plaidId: string,
+) {
+  if (!days.length) return null;
+  try {
+    const { securities, holdings, trades } = await plaid.getShares(keys, {
+      accessToken,
+      accountIds: [plaidId],
+      from: days[0],
+      to: known.day,
+    });
+    const positions = positionsOn(days, known, securities, holdings, trades);
+    if (!positions) {
+      console.warn("Past value: the trades don't explain the shares held.");
+      return null;
+    }
+    const held = new Set(positions.flatMap((p) => [...p.shares.keys()]));
+    const tickers = new Set(
+      securities.flatMap((s) => (held.has(s.id) && s.ticker) || []),
+    );
+    const prices = await loadPrices([...tickers], days[0], known.day);
+    if (held.size && !prices.size) {
+      console.warn("Past value: no past prices.");
+      return null;
+    }
+    return valueOf(positions, securities, holdings, trades, prices, known.day);
+  } catch (e) {
+    if (!(e instanceof plaid.PlaidError)) throw e;
+    console.warn(`Past value: ${e.message}`);
+    return null;
+  }
+}
+
+/**
  * Works out an account's balance on the first of each month before syncing
  * began, and keeps it. Done once, and again while older transactions can still
  * arrive, so that opening a page never has to.
@@ -208,6 +251,10 @@ async function saveHistory(
   q: Scope,
   account: { id: string; investment: boolean; since: string },
   again: boolean,
+  values: (
+    days: string[],
+    known: { day: string; cents: number },
+  ) => ReturnType<typeof valuesOn>,
 ) {
   const kept = await q.db
     .select()
@@ -217,7 +264,9 @@ async function saveHistory(
   const real = kept.filter((b) => !b.estimated);
   // It has to match the transactions that were just read.
   if (real[0]?.day !== currentDay()) return;
-  if (!again && real.length < kept.length) return;
+  const priced = kept.some((b) => b.priced);
+  const complete = account.investment ? priced : real.length < kept.length;
+  if (!again && complete) return;
   const txns = await q.db
     .select({
       date: transactions.date,
@@ -237,7 +286,7 @@ async function saveHistory(
     )
     .orderBy(asc(transactions.date));
   const from = [account.since, txns[0]?.date ?? account.since].sort()[0];
-  const marks = monthsBefore(
+  const moves = monthsBefore(
     real[0],
     from,
     real[real.length - 1].day,
@@ -245,6 +294,15 @@ async function saveHistory(
     // The bank no longer has the missing ones.
     txns.filter((t) => t.reviewReason !== "missing"),
   );
+  const worth = account.investment
+    ? await values(
+        moves.map((m) => m.day),
+        real[0],
+      )
+    : null;
+  // Better ones from an earlier sync stay if prices can't be read today.
+  if (!worth && priced) return;
+  const marks = worth ?? moves;
   await inTransaction(q, async (tx) => {
     await tx.db
       .delete(balances)
@@ -263,6 +321,7 @@ async function saveHistory(
           userId: tx.userId,
           accountId: account.id,
           estimated: true,
+          priced: worth !== null,
         })),
       );
   });
@@ -612,13 +671,17 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
     total.changed = r.changed;
     total.missing = r.missing;
   }
-  if (!failure)
+  if (!failure) {
+    const keys = await login(q);
     for (const { id, kind, bank } of chosen)
       await saveHistory(
         q,
         { id, investment: kind === "investment", since: bank.since! },
         settling(bank.chosenAt),
+        (days, known) =>
+          valuesOn(days, known, keys, tokenOf(q, link), bank.plaidId),
       );
+  }
   await q.db
     .update(bankLinks)
     .set(

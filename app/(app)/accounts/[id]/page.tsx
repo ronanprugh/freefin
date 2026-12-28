@@ -7,6 +7,7 @@ import { pageOf, Pages } from "@/components/pages";
 import { TxnList } from "@/components/txn-list";
 import { formatDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
+import { estimateNote } from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
 import { loadBalances, loadCategories, loadTxns } from "@/lib/server/queries";
 
@@ -72,7 +73,7 @@ export default async function AccountPage({
                 <BalanceChart
                   points={account.balances}
                   label="Balance"
-                  investments={account.kind === "investment"}
+                  note={estimateNote([account])}
                 />
               </div>
             </>

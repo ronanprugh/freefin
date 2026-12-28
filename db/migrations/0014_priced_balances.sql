@@ -1,0 +1,1 @@
+ALTER TABLE "balances" ADD COLUMN "priced" boolean DEFAULT false NOT NULL;

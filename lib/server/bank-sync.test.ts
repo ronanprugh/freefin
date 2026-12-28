@@ -30,6 +30,8 @@ interface Row {
 }
 let feed: Row[];
 let trades: object[];
+let holdings: object[];
+let closes: Record<string, number> | null;
 let shared: object[];
 let logo: string | null;
 let failWith: Record<string, string>;
@@ -74,6 +76,11 @@ const answers: Record<string, (body: never) => object> = {
   "/investments/transactions/get": () => ({
     total_investment_transactions: trades.length,
     investment_transactions: trades,
+    securities: [{ security_id: "fund", ticker_symbol: "FUND", type: "etf" }],
+  }),
+  "/investments/holdings/get": () => ({
+    holdings,
+    securities: [{ security_id: "fund", ticker_symbol: "FUND", type: "etf" }],
   }),
 };
 
@@ -102,7 +109,19 @@ const linked = async (
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-28T18:00:00Z") });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    const { pathname } = new URL(url);
+    const { pathname, host } = new URL(url);
+    if (host.includes("yahoo")) {
+      calls.push({ path: pathname, body: {} });
+      if (!closes) return new Response("Busy", { status: 429 });
+      const quote = [{ close: Object.values(closes) }];
+      const timestamp = Object.keys(closes).map(
+        (day) => Date.parse(`${day}T14:30:00Z`) / 1000,
+      );
+      const meta = { currency: "USD", gmtoffset: -18000 };
+      return Response.json({
+        chart: { result: [{ meta, timestamp, indicators: { quote } }] },
+      });
+    }
     const body = JSON.parse(init.body as string);
     calls.push({ path: pathname, body });
     const code = failWith[pathname];
@@ -123,6 +142,8 @@ beforeEach(async () => {
   failWith = {};
   calls = [];
   trades = [];
+  holdings = [];
+  closes = null;
   logo = null;
   shared = [
     { account_id: "chk", name: "Checking", mask: "1111", type: "depository" },
@@ -664,4 +685,76 @@ it("works out earlier months once, when it syncs", async () => {
   feed.push({ id: "e", date: "2026-12-29", amount: 500, name: "Later" });
   await banks.syncLink(q, id);
   expect(await saved()).toEqual([...before, ["2027-01-10", 100000, false]]);
+});
+
+it("values past investments with that day's shares and prices", async () => {
+  shared = [
+    { account_id: "chk", name: "Checking", mask: "1111", type: "depository" },
+    {
+      account_id: "inv",
+      name: "Brokerage",
+      type: "investment",
+      balances: { current: 1000 },
+    },
+  ];
+  holdings = [
+    {
+      security_id: "fund",
+      quantity: 10,
+      institution_price: 100,
+      institution_value: 1000,
+    },
+  ];
+  trades = [
+    {
+      investment_transaction_id: "i1",
+      account_id: "inv",
+      security_id: "fund",
+      amount: 360,
+      date: "2026-11-16",
+      name: "Buy Fund",
+      type: "buy",
+      subtype: "buy",
+      quantity: 4,
+      price: 90,
+    },
+    {
+      investment_transaction_id: "i2",
+      account_id: "inv",
+      amount: -360,
+      date: "2026-11-16",
+      name: "Deposit",
+      type: "cash",
+      subtype: "deposit",
+    },
+  ];
+  const id = await linked("skip", "2026-11-01", "new");
+  const saved = async () =>
+    (await db.select().from(t.balances).orderBy(t.balances.day))
+      .filter((b) => b.estimated)
+      .map((b) => [b.day, b.cents, b.priced]);
+
+  // Without prices it follows the money moved in.
+  await banks.syncLink(q, id);
+  expect(await saved()).toEqual([
+    ["2026-11-01", 64000, false],
+    ["2026-12-01", 100000, false],
+  ]);
+
+  // It tries again, even after the first week.
+  vi.setSystemTime(new Date("2027-01-10T18:00:00Z"));
+  closes = { "2026-10-30": 80, "2026-12-01": 95, "2027-01-08": 100 };
+  await banks.syncLink(q, id);
+  const priced = [
+    ["2026-11-01", 48000, true],
+    ["2026-12-01", 95000, true],
+  ];
+  expect(await saved()).toEqual(priced);
+
+  // Then it's done.
+  calls = [];
+  await banks.syncLink(q, id);
+  expect(await saved()).toEqual(priced);
+  expect(calls.map((c) => c.path)).not.toContain("/investments/holdings/get");
+  expect(calls.filter((c) => c.path.includes("FUND"))).toEqual([]);
 });

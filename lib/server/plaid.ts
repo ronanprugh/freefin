@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { plaidInvestment, plaidTransaction } from "@/lib/import/plaid";
+import type { Holding, Security, Trade } from "@/lib/holdings";
 import type { BankProblem, PlaidEnvironment } from "@/lib/types";
 
 export interface PlaidLogin {
@@ -265,3 +266,83 @@ export const getInvestments = (login: PlaidLogin, range: Range) =>
       rows: r.investment_transactions,
     };
   });
+
+const security = z.object({
+  security_id: z.string(),
+  ticker_symbol: z.string().nullish(),
+  type: z.string().nullish(),
+  is_cash_equivalent: z.boolean().nullish(),
+});
+const toSecurity = (s: z.output<typeof security>): Security => ({
+  id: s.security_id,
+  ticker: s.ticker_symbol ?? null,
+  cash: s.type === "cash" || s.is_cash_equivalent === true,
+});
+
+/** What an investment account holds, and every trade in a date range. */
+export async function getShares(login: PlaidLogin, range: Range) {
+  const now = await call(
+    login,
+    "/investments/holdings/get",
+    {
+      access_token: range.accessToken,
+      options: { account_ids: range.accountIds },
+    },
+    z.object({
+      holdings: z.array(
+        z.object({
+          security_id: z.string(),
+          quantity: z.number(),
+          institution_price: z.number(),
+          institution_value: z.number(),
+        }),
+      ),
+      securities: z.array(security),
+    }),
+  );
+  const securities = new Map(
+    now.securities.map((s) => [s.security_id, toSecurity(s)]),
+  );
+  const rows = await readAll(async (offset) => {
+    const r = await call(
+      login,
+      "/investments/transactions/get",
+      rangeBody(range, offset),
+      z.object({
+        total_investment_transactions: z.number(),
+        investment_transactions: z.array(
+          plaidInvestment.extend({
+            security_id: z.string().nullish(),
+            quantity: z.number().nullish(),
+            price: z.number().nullish(),
+          }),
+        ),
+        securities: z.array(security),
+      }),
+    );
+    for (const s of r.securities) securities.set(s.security_id, toSecurity(s));
+    return {
+      total: r.total_investment_transactions,
+      rows: r.investment_transactions,
+    };
+  });
+  return {
+    securities: [...securities.values()],
+    holdings: now.holdings.map((h): Holding => ({
+      security: h.security_id,
+      quantity: h.quantity,
+      price: h.institution_price,
+      cents: Math.round(h.institution_value * 100),
+    })),
+    trades: rows.map((t): Trade => ({
+      date: t.date,
+      security: t.security_id ?? null,
+      type: t.type,
+      subtype: t.subtype ?? "",
+      name: t.name,
+      quantity: t.quantity ?? null,
+      price: t.price ?? null,
+      cents: Math.round(-t.amount * 100) || 0,
+    })),
+  };
+}

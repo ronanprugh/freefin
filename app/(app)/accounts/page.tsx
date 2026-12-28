@@ -4,7 +4,13 @@ import { BalanceChart } from "@/components/balance-chart";
 import { BankLogo } from "@/components/bank-logo";
 import { formatDay } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
-import { GROUPS, groupOf, totalByDay, totalNow } from "@/lib/net-worth";
+import {
+  estimateNote,
+  GROUPS,
+  groupOf,
+  totalByDay,
+  totalNow,
+} from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
 import {
   currentDay,
@@ -63,7 +69,7 @@ export default async function AccountsPage() {
                 <BalanceChart
                   points={totalByDay(accounts)}
                   label="Net worth"
-                  investments={accounts.some((a) => a.kind === "investment")}
+                  note={estimateNote(accounts)}
                 />
               </div>
             </>

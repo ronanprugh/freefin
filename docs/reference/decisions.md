@@ -89,8 +89,15 @@ further.
 balance and subtracts later transactions to get the first of each month, back to the
 account's start date. It repeats for a week, while old transactions still arrive. Pages
 only add up saved rows. They are kept per account, so each account has a history too.
-Past prices aren't known, so investments only follow money moved in and out, and the
-graph shows this part dashed.
+The graph shows this part dashed.
+
+**Past investments are shares times price.** Plaid only gives today's value, so a sync
+takes today's shares, undoes the trades since, and multiplies by that day's closing
+price. Prices come from Yahoo Finance: free and without a key, but unofficial, so it can
+stop working. It is only sent tickers. A price that is far from the bank's own means the
+ticker belongs to something else, and the bank's trade prices are used. If the trades
+don't explain the shares, or no prices come back, the account follows money moved in and
+out instead, and the next sync tries again.
 
 **Bank logos come from Plaid, and are stored.** The lookups are free. Loading them from
 another site would tell it who banks where. `lib/bank-logos.ts` covers

@@ -135,7 +135,7 @@ export async function loadLogo(linkId: string) {
 }
 
 export type AccountBalance = Awaited<ReturnType<typeof loadAccounts>>[number] &
-  Tracked;
+  Tracked & { priced: boolean };
 
 /** Every account with its balance on each day that has one. */
 export async function loadBalances(): Promise<AccountBalance[]> {
@@ -152,6 +152,7 @@ export async function loadBalances(): Promise<AccountBalance[]> {
         day: balances.day,
         cents: balances.cents,
         estimated: balances.estimated,
+        priced: balances.priced,
       })
       .from(balances)
       .where(mine(q, balances))
@@ -162,6 +163,7 @@ export async function loadBalances(): Promise<AccountBalance[]> {
   return list.map((a) => ({
     ...a,
     live: live.has(a.id),
+    priced: byAccount.get(a.id)?.some((r) => r.priced) ?? false,
     balances: (byAccount.get(a.id) ?? []).map(({ day, cents, estimated }) => ({
       day,
       cents,

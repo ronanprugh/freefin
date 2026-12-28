@@ -68,6 +68,25 @@ export function totalByDay(accounts: Tracked[]): Point[] {
   return totals;
 }
 
+/** Says how the estimated part of these accounts was worked out. */
+export function estimateNote(
+  accounts: { kind: AccountKind; priced: boolean; balances: Point[] }[],
+): string {
+  const invested = accounts.filter(
+    (a) => a.kind === "investment" && a.balances.some((b) => b.estimated),
+  );
+  const cash = accounts.some((a) => a.kind !== "investment");
+  return [
+    cash && "worked out from your transactions.",
+    invested.some((a) => a.priced) &&
+      "Investments use the shares you held and their prices that day.",
+    invested.some((a) => !a.priced) &&
+      "Some investments only follow money moved in and out, because past prices weren't available.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** What the accounts add up to now. Null when none has a balance. */
 export function totalNow(accounts: Tracked[]): number | null {
   const now = accounts.flatMap((a) => (a.live && a.balances.at(-1)) || []);

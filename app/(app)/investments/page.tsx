@@ -5,6 +5,7 @@ import { BalanceChart } from "@/components/balance-chart";
 import { formatDay, formatMonth, formatMonthShort } from "@/lib/dates";
 import type { Payment } from "@/lib/investments";
 import { formatCents, formatSigned, formatWhole } from "@/lib/money";
+import { estimateNote } from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
 import { loadInvestments } from "@/lib/server/queries";
 
@@ -99,7 +100,7 @@ export default async function InvestmentsPage({
             <BalanceChart
               points={history}
               label="Investment value"
-              investments
+              note={estimateNote(held)}
             />
           </section>
         )}

@@ -99,6 +99,8 @@ export const balances = pgTable(
     cents: bigint("cents", { mode: "number" }).notNull(),
     /** Worked out from transactions, for a month before syncing began. */
     estimated: boolean("estimated").notNull().default(false),
+    /** An estimate for investments that used the prices of that day. */
+    priced: boolean("priced").notNull().default(false),
   },
   (t) => [
     primaryKey({
