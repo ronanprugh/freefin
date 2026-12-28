@@ -13,6 +13,7 @@ import {
 } from "@/app/actions";
 import { addDays, formatDate } from "@/lib/dates";
 import type { BanksView } from "@/lib/server/bank-sync";
+import { BankLogo } from "./bank-logo";
 import { Modal } from "./modal";
 import { useSave, useToast } from "./toast";
 
@@ -216,7 +217,13 @@ function BankRow({
   const undecided = bank.accounts.filter((a) => a.state === "new");
   return (
     <li className="py-4">
-      <h3 className="font-semibold break-words">{bank.name}</h3>
+      <h3 className="flex min-h-6 items-center gap-2 font-semibold break-words">
+        {bank.hasLogo ? (
+          <BankLogo link={bank.id} bank={bank.name} />
+        ) : (
+          bank.name
+        )}
+      </h3>
       <p className={bank.problem ? "text-ask" : "text-soft"}>
         {bank.problem ??
           (bank.synced ? `Last synced ${bank.synced}` : "Not synced yet")}

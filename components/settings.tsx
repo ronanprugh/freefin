@@ -16,6 +16,7 @@ import type { CategoryView } from "@/lib/server/queries";
 import { THEMES, type AccountKind, type Theme } from "@/lib/types";
 import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
+import { BankLogo } from "./bank-logo";
 import { Modal } from "./modal";
 import { useSave } from "./toast";
 
@@ -204,6 +205,7 @@ export interface AccountRow {
   nickname: string | null;
   bank: string | null;
   mask: string | null;
+  logo: string | null;
   kind: AccountKind;
 }
 
@@ -218,13 +220,18 @@ export function AccountList({ accounts }: { accounts: AccountRow[] }) {
             key={a.id}
             className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
           >
-            <span className="min-w-0 basis-60 grow">
+            {a.logo && a.bank && <BankLogo link={a.logo} bank={a.bank} />}
+            <span className="min-w-0 basis-52 grow">
               <span className="block font-semibold break-words">{a.name}</span>
               <span className="block text-sm break-words text-soft">
                 {[
                   a.nickname && a.original,
                   a.mask && `ending in ${a.mask}`,
-                  a.bank ? `synced from ${a.bank}` : "CSV uploads",
+                  a.logo
+                    ? "synced"
+                    : a.bank
+                      ? `synced from ${a.bank}`
+                      : "CSV uploads",
                 ]
                   .filter(Boolean)
                   .join(" · ")}

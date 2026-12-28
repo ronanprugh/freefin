@@ -1,5 +1,15 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  lt,
+  sql,
+} from "drizzle-orm";
 import { cache } from "react";
 import {
   accounts,
@@ -83,7 +93,11 @@ const shown = sql<string>`coalesce(${accounts.nickname}, ${accounts.name})`;
 
 export async function loadAccounts() {
   const q = await requireUser();
-  return q.db
+  const logos = await q.db
+    .select({ id: bankLinks.id, bank: bankLinks.name })
+    .from(bankLinks)
+    .where(mine(q, bankLinks, isNotNull(bankLinks.logo)));
+  const list = await q.db
     .select({
       id: accounts.id,
       name: shown,
@@ -98,6 +112,20 @@ export async function loadAccounts() {
     .from(accounts)
     .where(mine(q, accounts))
     .orderBy(shown);
+  return list.map((a) => ({
+    ...a,
+    /** The bank link whose logo to show. */
+    logo: logos.find((l) => l.bank === a.bank)?.id ?? null,
+  }));
+}
+
+export async function loadLogo(linkId: string): Promise<string | null> {
+  const q = await requireUser();
+  const [link] = await q.db
+    .select({ logo: bankLinks.logo })
+    .from(bankLinks)
+    .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
+  return link?.logo ?? null;
 }
 
 export type AccountBalance = Awaited<ReturnType<typeof loadAccounts>>[number] &

@@ -196,6 +196,21 @@ async function saveBalances(
   }
 }
 
+/** Only decoration, so a failure never gets in the way. */
+async function saveLogo(q: Scope, link: Link, keys: plaid.PlaidLogin) {
+  if (link.logo) return;
+  try {
+    const logo = await plaid.getLogo(keys, tokenOf(q, link));
+    if (logo)
+      await q.db
+        .update(bankLinks)
+        .set({ logo })
+        .where(mine(q, bankLinks, eq(bankLinks.id, link.id)));
+  } catch (e) {
+    if (!(e instanceof plaid.PlaidError)) throw e;
+  }
+}
+
 export async function finishLink(
   q: Scope,
   publicToken: string,
@@ -218,6 +233,7 @@ export async function finishLink(
     })
     .returning();
   await asking(refreshAccounts(q, link, keys));
+  await saveLogo(q, link, keys);
   return link.id;
 }
 
@@ -462,7 +478,9 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
   let shared = new Set<string>();
   try {
     // Also picks up accounts that were shared since the last time.
-    const found = await refreshAccounts(q, link, await login(q));
+    const keys = await login(q);
+    const found = await refreshAccounts(q, link, keys);
+    await saveLogo(q, link, keys);
     shared = new Set(found.map((a) => a.account_id));
     await saveBalances(
       q,
@@ -564,6 +582,7 @@ export interface BanksView {
   links: {
     id: string;
     name: string;
+    hasLogo: boolean;
     problem: string | null;
     needsSignIn: boolean;
     synced: string | null;
@@ -631,6 +650,7 @@ export async function loadBanks(q: Scope): Promise<BanksView> {
     links: links.map((l) => ({
       id: l.id,
       name: l.name,
+      hasLogo: l.logo !== null,
       problem: l.problem && PROBLEMS[l.problem],
       needsSignIn: l.problem === "sign-in",
       synced: l.syncedAt && when.format(l.syncedAt),

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BalanceChart } from "@/components/balance-chart";
+import { BankLogo } from "@/components/bank-logo";
 import { pageOf, Pages } from "@/components/pages";
 import { TxnList } from "@/components/txn-list";
 import { formatDate } from "@/lib/dates";
@@ -41,11 +42,16 @@ export default async function AccountPage({
           >
             All accounts
           </Link>
-          <h1 className="mt-1 !text-xl break-words">{account.name}</h1>
+          <div className="mt-1 flex items-center gap-2">
+            {account.logo && account.bank && (
+              <BankLogo link={account.logo} bank={account.bank} />
+            )}
+            <h1 className="min-w-0 !text-xl break-words">{account.name}</h1>
+          </div>
           <p className="text-sm break-words">
             {[
               account.nickname && account.original,
-              account.bank ?? "CSV uploads",
+              !account.logo && (account.bank ?? "CSV uploads"),
               account.mask && `ending in ${account.mask}`,
             ]
               .filter(Boolean)

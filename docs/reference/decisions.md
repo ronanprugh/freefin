@@ -86,6 +86,9 @@ starts at the first sync: past investment values can't be rebuilt from transacti
 Uploaded accounts have no balance and stay out of net worth. An unlinked account
 counts up to its last balance and no further.
 
+**Bank logos come from Plaid, and are stored.** The lookups are free. Loading them from
+another site would tell it who banks where. Banks without one show their name.
+
 **A nickname is kept beside the original name.** Uploads look for the name in the
 file, so replacing it would create a second account next time.
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BalanceChart } from "@/components/balance-chart";
+import { BankLogo } from "@/components/bank-logo";
 import { formatDay } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
 import { GROUPS, groupOf, totalByDay, totalNow } from "@/lib/net-worth";
@@ -116,14 +117,18 @@ function Group({
             <li key={a.id}>
               <Link
                 href={`/accounts/${a.id}`}
-                className="flex min-h-11 items-center justify-between gap-4 px-3 py-0.5 leading-tight hover:bg-raised sm:min-h-10"
+                className="flex min-h-11 items-center justify-between gap-3 px-3 py-0.5 leading-tight hover:bg-raised sm:min-h-10"
               >
-                <span className="min-w-0 sm:flex sm:items-baseline sm:gap-3">
+                {a.logo && a.bank && <BankLogo link={a.logo} bank={a.bank} />}
+                <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
                   <span className="block font-semibold break-words">
                     {a.name}
                   </span>
                   <span className="block text-xs break-words text-soft sm:text-sm">
-                    {[a.bank ?? "CSV uploads", a.mask && `ending in ${a.mask}`]
+                    {[
+                      !a.logo && (a.bank ?? "CSV uploads"),
+                      a.mask && `ending in ${a.mask}`,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>

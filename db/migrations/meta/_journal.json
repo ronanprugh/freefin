@@ -85,6 +85,13 @@
       "when": 1798497894586,
       "tag": "0011_account_subtype",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798498523069,
+      "tag": "0012_bank_logo",
+      "breakpoints": true
     }
   ]
 }

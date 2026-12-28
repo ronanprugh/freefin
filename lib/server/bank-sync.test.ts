@@ -31,6 +31,7 @@ interface Row {
 let feed: Row[];
 let trades: object[];
 let shared: object[];
+let logo: string | null;
 let failWith: Record<string, string>;
 let calls: { path: string; body: Record<string, never> }[];
 
@@ -42,6 +43,8 @@ const answers: Record<string, (body: never) => object> = {
     item_id: "item-1",
   }),
   "/item/remove": () => ({}),
+  "/item/get": () => ({ item: { institution_id: "ins_1" } }),
+  "/institutions/get_by_id": () => ({ institution: { logo } }),
   "/accounts/get": () => ({ accounts: shared }),
   "/transactions/get": (body: {
     start_date: string;
@@ -120,6 +123,7 @@ beforeEach(async () => {
   failWith = {};
   calls = [];
   trades = [];
+  logo = null;
   shared = [
     { account_id: "chk", name: "Checking", mask: "1111", type: "depository" },
     { account_id: "inv", name: "Brokerage", mask: null, type: "investment" },
@@ -598,4 +602,23 @@ it("keeps one balance a day, with cards as money owed", async () => {
 
   await banks.unlink(q, id, true);
   expect(await saved()).toEqual([]);
+});
+
+it("saves the bank's logo once, and never fails because of it", async () => {
+  const saved = async () => (await db.select().from(t.bankLinks))[0].logo;
+  const asked = () => calls.filter((c) => c.path === "/item/get").length;
+  failWith["/item/get"] = "INTERNAL_SERVER_ERROR";
+  const id = await linked();
+  await banks.syncLink(q, id);
+  expect(await saved()).toBeNull();
+  failWith = {};
+  logo = "PHN2Zz4=";
+  await banks.syncLink(q, id);
+  expect(await saved()).toBeNull();
+  logo = "iVBORw0KGgoAAA==";
+  await banks.syncLink(q, id);
+  expect(await saved()).toBe(logo);
+  const before = asked();
+  await banks.syncLink(q, id);
+  expect(asked()).toBe(before);
 });

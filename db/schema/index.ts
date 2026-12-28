@@ -284,6 +284,8 @@ export const bankLinks = pgTable(
     name: text("name").notNull(),
     /** Encrypted. */
     accessToken: text("access_token").notNull(),
+    /** A PNG in base64. Null when Plaid has none, or hasn't been asked. */
+    logo: text("logo"),
     problem: text("problem").$type<BankProblem>(),
     syncedAt: timestamp("synced_at", { withTimezone: true }),
     createdAt,

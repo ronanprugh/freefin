@@ -160,6 +160,33 @@ export const getAccounts = async (login: PlaidLogin, accessToken: string) =>
     )
   ).accounts;
 
+/** The bank's logo as a PNG in base64, if Plaid has one. */
+export async function getLogo(
+  login: PlaidLogin,
+  accessToken: string,
+): Promise<string | null> {
+  const { item } = await call(
+    login,
+    "/item/get",
+    { access_token: accessToken },
+    z.object({ item: z.object({ institution_id: z.string().nullish() }) }),
+  );
+  if (!item.institution_id) return null;
+  const { institution } = await call(
+    login,
+    "/institutions/get_by_id",
+    {
+      institution_id: item.institution_id,
+      country_codes: ["US"],
+      options: { include_optional_metadata: true },
+    },
+    z.object({ institution: z.object({ logo: z.string().nullish() }) }),
+  );
+  const { logo } = institution;
+  // Every PNG starts this way.
+  return logo?.startsWith("iVBORw0KGgo") && logo.length < 300_000 ? logo : null;
+}
+
 /** Ends Plaid's access to the bank. */
 export async function removeItem(login: PlaidLogin, accessToken: string) {
   try {
