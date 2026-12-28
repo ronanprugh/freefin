@@ -116,7 +116,7 @@ export async function createLinkToken(
     login,
     "/link/token/create",
     {
-      client_name: "Spend Sorter",
+      client_name: "FreeFin",
       language: "en",
       country_codes: ["US"],
       user: { client_user_id: clientUserId },

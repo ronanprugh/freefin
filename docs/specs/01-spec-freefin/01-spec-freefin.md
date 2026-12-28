@@ -1,8 +1,8 @@
-# 01-spec-spend-sorter.md
+# 01-spec-freefin.md
 
 ## Introduction/Overview
 
-Spend Sorter is a private, single-user budgeting web app. It shows where money
+FreeFin is a private, single-user budgeting web app. It shows where money
 goes each month, like Rocket Money, but puts correcting categories first. The
 owner uploads bank CSV files; the app sorts transactions with the owner's
 rules, remembers every correction, and asks about anything it cannot safely

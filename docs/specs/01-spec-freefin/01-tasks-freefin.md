@@ -1,6 +1,6 @@
-# 01-tasks-spend-sorter.md
+# 01-tasks-freefin.md
 
-Spec: [01-spec-spend-sorter.md](01-spec-spend-sorter.md)
+Spec: [01-spec-freefin.md](01-spec-freefin.md)
 
 - [x] **1.0 Private app with login and database**
   - [x] 1.1 Schema, migrations, Neon and PGlite connections

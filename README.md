@@ -1,4 +1,4 @@
-# Spend Sorter
+# FreeFin
 
 A private budgeting app. Upload bank CSVs, correct a category
 once, and it stays corrected.
@@ -62,6 +62,6 @@ if a data file is committed outside `samples/`.
 
 ## Documentation
 
-- [Specification](docs/specs/01-spec-spend-sorter/01-spec-spend-sorter.md)
+- [Specification](docs/specs/01-spec-freefin/01-spec-freefin.md)
 - [Status](docs/reference/status.md), [decisions](docs/reference/decisions.md)
   and [architecture](docs/reference/architecture.md)

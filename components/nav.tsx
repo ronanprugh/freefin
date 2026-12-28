@@ -25,7 +25,7 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
     <header className="border-b border-line">
       <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 sm:px-6">
         <Link href="/" className="mr-auto py-4 text-lg font-bold">
-          Spend Sorter
+          FreeFin
         </Link>
         {undo && (
           <button

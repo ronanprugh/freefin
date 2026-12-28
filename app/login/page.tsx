@@ -11,7 +11,7 @@ export default async function LoginPage() {
   return (
     <main className="grid min-h-dvh place-items-center bg-band p-6 text-band-ink">
       <div className="w-full max-w-sm">
-        <h1>Spend Sorter</h1>
+        <h1>FreeFin</h1>
         <p className="mt-2 mb-6">
           This is a private budget. Sign in to open it.
         </p>

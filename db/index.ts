@@ -5,18 +5,18 @@ import * as schema from "./schema";
 
 export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-const store = globalThis as unknown as { spendSorterDb?: Promise<DB> };
+const store = globalThis as unknown as { freeFinDb?: Promise<DB> };
 
 /**
  * Neon when DATABASE_URL is set, otherwise an embedded database in ./.data.
  * Neon uses the WebSocket driver because uploads need real transactions.
  */
 export function getDb(): Promise<DB> {
-  store.spendSorterDb ??= connect().catch((e) => {
-    store.spendSorterDb = undefined;
+  store.freeFinDb ??= connect().catch((e) => {
+    store.freeFinDb = undefined;
     throw e;
   });
-  return store.spendSorterDb;
+  return store.freeFinDb;
 }
 
 async function connect(): Promise<DB> {
