@@ -1,0 +1,22 @@
+Date,Description,Amount,Category,Account,Transaction ID
+2026-10-01,ACH PULL FROM CHECKING,400.00,deposit,Sample Brokerage,inv-1
+2026-10-02,ACORN GROWTH FUND UNSOLICITED,-300.00,buy,Sample Brokerage,inv-2
+2026-10-02,PINECONE CORP UNSOLICITED,-100.00,buy,Sample Brokerage,inv-3
+2026-10-30,ACORN GROWTH FUND RECORD 10 28 26 PAY 10 30 26,6.40,interest,Sample Brokerage,inv-4
+2026-10-30,ACORN GROWTH FUND REINVEST PRICE $ 21.10,-6.40,buy,Sample Brokerage,inv-5
+2026-11-03,ACH PUSH TO CHECKING,-250.00,withdrawal,Sample Brokerage,inv-6
+2026-11-03,PINECONE CORP UNSOLICITED,104.00,sell,Sample Brokerage,inv-7
+2026-11-10,transfer - DEPOSIT USD,1200.00,transfer,Sample Retirement,inv-8
+2026-11-12,buy - BUY OAKX,-700.00,buy,Sample Retirement,inv-9
+2026-11-12,buy - BUY ELMX,-300.00,buy,Sample Retirement,inv-10
+2026-11-12,buy - BUY FIRX,-90.00,buy,Sample Retirement,inv-11
+2026-11-12,buy - BUY ASHX,-60.00,buy,Sample Retirement,inv-12
+2026-11-12,buy - BUY YEWX,-30.00,buy,Sample Retirement,inv-13
+2026-11-12,buy - BUY BAYX,-20.00,buy,Sample Retirement,inv-14
+2026-12-03,fee - FEE USD,-2.10,miscellaneous fee,Sample Retirement,inv-15
+2026-12-14,ACORN GROWTH FUND ST CAP-GAIN DIV RECORD 12 10 26,3.20,dividend,Sample Brokerage,inv-16
+2026-12-14,ACORN GROWTH FUND REINVEST PRICE $ 22.40 RECORD 12 10 26,-3.20,buy,Sample Brokerage,inv-17
+2026-12-15,ACORN GROWTH FUND LT CAP-GAIN DIV RECORD 12 10 26,48.75,dividend,Sample Brokerage,inv-18
+2026-12-15,ACORN GROWTH FUND REINVEST PRICE $ 22.40 RECORD 12 10 26,-48.75,buy,Sample Brokerage,inv-19
+2026-12-18,cash - DIVIDEND USD,7.15,dividend,Sample Retirement,inv-20
+2026-12-18,cash - DIVIDEND USD,4.05,dividend,Sample Retirement,inv-21

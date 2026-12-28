@@ -1,10 +1,11 @@
 # Status
 
 Version 1 is built: sign-in, uploads, rules, Review, transactions, spending,
-export and categories.
+export, categories and investments.
 
 **Next**
 
+- Account balances on the Investments page, typed in by hand
 - Budgets
 - Recurring charges
 - Automatic daily import

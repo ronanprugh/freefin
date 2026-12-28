@@ -8,7 +8,9 @@ import { useSave } from "./toast";
 const LINKS = [
   ["/", "Spending"],
   ["/transactions", "Transactions"],
+  ["/investments", "Investments"],
   ["/review", "Review"],
+  // Reached from Settings on a phone, where five links fit.
   ["/rules", "Rules"],
   ["/import", "Upload"],
 ] as const;
@@ -44,13 +46,18 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
         aria-label="Main"
         className="border-line bg-ground max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:border-t max-sm:pb-[env(safe-area-inset-bottom)]"
       >
-        <ul className="mx-auto flex max-w-4xl sm:gap-6 sm:px-6">
+        <ul className="mx-auto flex max-w-4xl max-sm:px-1 sm:gap-6 sm:px-6">
           {LINKS.map(([href, label]) => (
-            <li key={href} className="max-sm:flex-1">
+            <li
+              key={href}
+              className={
+                href === "/rules" ? "max-sm:hidden" : "max-sm:flex-auto"
+              }
+            >
               <Link
                 href={href}
                 aria-current={path === href ? "page" : undefined}
-                className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-[13px] font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-sm:min-h-14 sm:text-base"
+                className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-xs font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-sm:min-h-14 sm:text-base"
               >
                 {label}
                 {href === "/review" && review > 0 && (

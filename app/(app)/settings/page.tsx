@@ -24,7 +24,12 @@ export default async function SettingsPage() {
   ]);
   return (
     <div className="page grid gap-10">
-      <h1>Settings</h1>
+      <div>
+        <h1>Settings</h1>
+        <Link className="button-quiet mt-4 sm:hidden" href="/rules">
+          Rules
+        </Link>
+      </div>
       <section>
         <h2>Categories</h2>
         <CategoryManager

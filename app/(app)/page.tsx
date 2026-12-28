@@ -80,10 +80,15 @@ export default async function SpendingPage({
               </p>
               {invested.added !== 0 && (
                 <p className="mt-1 tabular-nums">
-                  {formatWhole(Math.abs(invested.added))}{" "}
-                  {invested.added > 0
-                    ? "moved into investments"
-                    : "taken out of investments"}
+                  <Link
+                    href={`/investments?year=${month.slice(0, 4)}`}
+                    className="underline underline-offset-4"
+                  >
+                    {formatWhole(Math.abs(invested.added))}{" "}
+                    {invested.added > 0
+                      ? "moved into investments"
+                      : "taken out of investments"}
+                  </Link>
                 </p>
               )}
               {invested.earned >= 100 && (

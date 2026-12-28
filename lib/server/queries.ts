@@ -11,6 +11,7 @@ import {
   undoLog,
 } from "@/db/schema";
 import { addMonths, daysInMonth } from "@/lib/dates";
+import { investmentYear } from "@/lib/investments";
 import { requireUser } from "@/lib/server/auth";
 import {
   askedTooLongAgo,
@@ -96,7 +97,12 @@ export async function loadShell() {
 }
 
 export async function loadTxns(
-  filter: { from?: string; before?: string; review?: boolean } = {},
+  filter: {
+    from?: string;
+    before?: string;
+    review?: boolean;
+    investment?: boolean;
+  } = {},
 ): Promise<TxnView[]> {
   const q = await requireUser();
   const rows = await q.db
@@ -122,6 +128,7 @@ export async function loadTxns(
         filter.from ? gte(transactions.date, filter.from) : undefined,
         filter.before ? lt(transactions.date, filter.before) : undefined,
         filter.review ? inReview() : undefined,
+        filter.investment ? eq(accounts.kind, "investment") : undefined,
       ),
     )
     .orderBy(desc(transactions.date), transactions.id);
@@ -187,6 +194,31 @@ export async function loadSpending(month: string) {
     invested: investing(txns, month),
     inMonth,
     hasAny: txns.length > 0,
+  };
+}
+
+/** One year of investing: the year asked for, or the newest with activity. */
+export async function loadInvestments(asked: unknown) {
+  const [txns, list] = await Promise.all([
+    loadTxns({ investment: true }),
+    loadAccounts(),
+  ]);
+  if (!txns.length) return null;
+  const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
+  const year = years.find((y) => y === asked) ?? years[years.length - 1];
+  const at = years.indexOf(year);
+  const now = currentDay().slice(0, 7);
+  return {
+    year,
+    before: years[at - 1],
+    after: years[at + 1],
+    current: now.startsWith(year),
+    view: investmentYear(
+      txns,
+      year,
+      list.filter((a) => a.kind === "investment").map((a) => a.name),
+      now,
+    ),
   };
 }
 

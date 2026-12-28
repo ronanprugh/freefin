@@ -25,6 +25,10 @@ between cash and shares, so counting them as spending doubled every deposit.
 Dividends are shown apart from income, because most are reinvested. New accounts
 with buys, sells or dividends start as investments, and Settings can change it.
 
+**Investments show movement, not value.** Uploads hold transactions without
+balances, share counts or prices. A payment counts as reinvested when a purchase
+of the same fund for the same amount follows within three days.
+
 **Transfers are matched, not assumed.** Plaid's TRANSFER_OUT also covers checks and
 cash withdrawals, so only an equal and opposite amount in another account within
 five days makes one a transfer. Venmo and Zelle are never matched.
