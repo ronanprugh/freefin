@@ -5,6 +5,18 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite"],
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  async redirects() {
+    return [
+      {
+        // The address before the app was renamed. Vercel's daily job doesn't
+        // follow redirects, so /api stays reachable on both.
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: "spend-sorter-three.vercel.app" }],
+        destination: "https://freefin-app.vercel.app/:path",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
