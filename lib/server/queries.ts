@@ -19,7 +19,7 @@ import {
   shownCategory,
 } from "@/lib/server/review";
 import { mine } from "@/lib/server/scope";
-import { flows, summarize } from "@/lib/spending";
+import { flows, investing, summarize } from "@/lib/spending";
 import {
   UNCATEGORIZED,
   type CategoryKind,
@@ -40,6 +40,7 @@ export interface TxnView {
   id: string;
   date: string;
   account: string;
+  investment: boolean;
   label: string;
   description: string;
   amountCents: number;
@@ -73,7 +74,7 @@ export const loadCategories = cache(async (): Promise<CategoryView[]> => {
 export async function loadAccounts() {
   const q = await requireUser();
   return q.db
-    .select({ id: accounts.id, name: accounts.name })
+    .select({ id: accounts.id, name: accounts.name, kind: accounts.kind })
     .from(accounts)
     .where(mine(q, accounts))
     .orderBy(accounts.name);
@@ -102,6 +103,7 @@ export async function loadTxns(
     .select({
       t: transactions,
       account: accounts.name,
+      kind: accounts.kind,
       name: merchantNames.name,
     })
     .from(transactions)
@@ -138,10 +140,11 @@ export async function loadTxns(
         )
     : [];
   const byTxn = Map.groupBy(parts, (p) => p.s.transactionId);
-  return rows.map(({ t, account, name }) => ({
+  return rows.map(({ t, account, kind, name }) => ({
     id: t.id,
     date: t.date,
     account,
+    investment: kind === "investment",
     label: name || t.merchant || t.description,
     description: t.description,
     amountCents: t.amountCents,
@@ -179,7 +182,12 @@ export async function loadSpending(month: string) {
     inMonth ? Number(day.slice(8)) : daysInMonth(month),
     daysInMonth(addMonths(month, -1)),
   );
-  return { summary, inMonth, hasAny: txns.length > 0 };
+  return {
+    summary,
+    invested: investing(txns, month),
+    inMonth,
+    hasAny: txns.length > 0,
+  };
 }
 
 export async function loadRules() {

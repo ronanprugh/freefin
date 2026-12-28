@@ -20,6 +20,18 @@ long. Unanswered payments and unsorted transactions dated over a month ago show
 as Uncategorized, where bulk edits can sort them. Received payments among them
 still don't count toward totals. Changed and missing ones stay in Review.
 
+**Investment accounts are a kind of account, not a category.** Trades move money
+between cash and shares, so counting them as spending doubled every deposit.
+Dividends are shown apart from income, because most are reinvested. New accounts
+with buys, sells or dividends start as investments, and Settings can change it.
+
+**Transfers are matched, not assumed.** Plaid's TRANSFER_OUT also covers checks and
+cash withdrawals, so only an equal and opposite amount in another account within
+five days makes one a transfer. Venmo and Zelle are never matched.
+
+**Unsorted money in counts as nothing.** A matured CD once made a month's spending
+look far too low.
+
 **Everything belongs to a user.** Every table of personal data has a `user_id`.
 Links between those tables include it, so the database itself refuses to connect
 two users' rows. Categories are per user, and starter ones share the same ids.

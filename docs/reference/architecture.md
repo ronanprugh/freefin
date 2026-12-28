@@ -24,13 +24,15 @@ db/               schema, migrations, connection
 
 `transactions.category_source`:
 
-| Value      | Meaning                               | Redone when rules change |
-| ---------- | ------------------------------------- | ------------------------ |
-| `manual`   | The owner chose it                    | No                       |
-| `personal` | Venmo or Zelle, waiting for an answer | Yes                      |
-| `rule`     | A rule                                | Yes                      |
-| `bank`     | The bank's label                      | Yes                      |
-| `none`     | Nothing fits                          | Yes                      |
+| Value        | Meaning                               | Redone when rules change |
+| ------------ | ------------------------------------- | ------------------------ |
+| `manual`     | The owner chose it                    | No                       |
+| `personal`   | Venmo or Zelle, waiting for an answer | Yes                      |
+| `investment` | Activity in an investment account     | Yes                      |
+| `transfer`   | Its other side is in another account  | Yes                      |
+| `rule`       | A rule                                | Yes                      |
+| `bank`       | The bank's label                      | Yes                      |
+| `none`       | Nothing fits                          | Yes                      |
 
 `review_reason` says why something is in Review. `previous` holds what a changed
 transaction looked like before.

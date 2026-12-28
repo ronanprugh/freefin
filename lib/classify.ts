@@ -1,6 +1,9 @@
 import { isPersonalPayment } from "@/lib/merchant";
 import {
+  INVESTMENT_ACTIVITY,
+  INVESTMENT_INCOME,
   PERSONAL_PAYMENTS,
+  TRANSFER,
   UNCATEGORIZED,
   type CategorySource,
   type ReviewReason,
@@ -14,6 +17,10 @@ export interface Classifiable {
   merchant: string | null;
   merchantKey: string;
   bankCategory: string | null;
+  /** In an investment account. */
+  investment?: boolean;
+  /** Has its other side in another of the owner's accounts. */
+  ownTransfer?: boolean;
 }
 
 export interface RuleLike {
@@ -52,32 +59,67 @@ export const hasCondition = (c: RuleConditions) =>
   c.maxCents !== undefined ||
   c.direction !== undefined;
 
-/** Common bank and Monarch category words, mapped to starter categories. */
+/** Plaid labels look like FOOD_AND_DRINK. */
+export const labelWords = (label: string | null) =>
+  label?.trim().replaceAll("_", " ") ?? "";
+
+/** What happened inside an investment account. */
+export function investmentKind(
+  t: Pick<Classifiable, "amountCents" | "bankCategory" | "description">,
+): "activity" | "income" | "fee" | "transfer" {
+  const text = labelWords(t.bankCategory) || t.description;
+  // Checked first, because "dividend reinvestment" is a purchase.
+  if (
+    /reinvest|\b(buy|bought|sell|sold)\b|purchase|redemption|sweep/i.test(text)
+  )
+    return "activity";
+  if (/\bfees?\b/i.test(text)) return "fee";
+  if (/dividend|interest|capital gain/i.test(text))
+    return t.amountCents > 0 ? "income" : "activity";
+  return /transfer|deposit|withdraw|contribution|rollover|\bach\b/i.test(text)
+    ? "transfer"
+    : "activity";
+}
+
+const INVESTMENT_CATEGORY = {
+  activity: INVESTMENT_ACTIVITY,
+  income: INVESTMENT_INCOME,
+  fee: "fees",
+  transfer: TRANSFER,
+};
+
+/** Common Plaid, Monarch and bank category words, mapped to starter categories. */
 const BANK_WORDS: [RegExp, string][] = [
   [
     /credit card payment|^transfers?$|account transfer|balance adjust/i,
     "transfer",
   ],
   [/paycheck|payroll|salary|wages|^income$|interest/i, "income"],
+  // Plaid has one label for each of these pairs, so the likelier one is used.
+  [/^rent and utilities$/i, "utilities"],
   [/grocer|supermarket/i, "groceries"],
   [/restaurant|dining|coffee|fast food|food (&|and) drink|^bars?\b/i, "dining"],
-  [/rent\b|mortgage|housing/i, "housing"],
+  [/rent\b|mortgage|housing|home improvement/i, "housing"],
   [/utilit|electric|internet|phone|water|bills/i, "utilities"],
   [/gas\b|fuel|transit|transport|taxi|ride ?share|parking|auto/i, "transport"],
   [/travel|vacation|hotel|flight|airline|airfare/i, "travel"],
   [/subscription|streaming/i, "subscriptions"],
-  [/health|medical|dentist|doctor|pharmacy|fitness|gym/i, "health"],
+  [
+    /health|medical|dentist|doctor|pharmacy|fitness|gym|personal care/i,
+    "health",
+  ],
   [/entertainment|recreation|movies|music|events/i, "entertainment"],
   [/shopping|merchandise|clothing|electronics/i, "shopping"],
   [/gift|donation|charity/i, "gifts"],
   [/fee|charge/i, "fees"],
+  [/general services|government|^other$/i, "other"],
 ];
 
 export function fromBankCategory(
   bankCategory: string | null,
   categories: { id: string; name: string }[],
 ): string | null {
-  const text = bankCategory?.trim();
+  const text = labelWords(bankCategory);
   if (!text) return null;
   const named = categories.find(
     (c) => c.name.toLowerCase() === text.toLowerCase(),
@@ -108,12 +150,31 @@ export function classify(
       ruleId: rule.id,
       reviewReason: null,
     };
+  if (t.investment) {
+    const id = INVESTMENT_CATEGORY[investmentKind(t)];
+    return {
+      // Trades must never count as spending, even with a category missing.
+      categoryId: categories.some((c) => c.id === id)
+        ? id
+        : INVESTMENT_ACTIVITY,
+      categorySource: "investment",
+      ruleId: null,
+      reviewReason: null,
+    };
+  }
   if (isPersonalPayment(t))
     return {
       categoryId: PERSONAL_PAYMENTS,
       categorySource: "personal",
       ruleId: null,
       reviewReason: "personal_payment",
+    };
+  if (t.ownTransfer)
+    return {
+      categoryId: TRANSFER,
+      categorySource: "transfer",
+      ruleId: null,
+      reviewReason: null,
     };
   const bank = fromBankCategory(t.bankCategory, categories);
   if (bank)

@@ -36,6 +36,13 @@
       "when": 1798484518684,
       "tag": "0004_drop_owner_password",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798487737675,
+      "tag": "0005_investments",
+      "breakpoints": true
     }
   ]
 }

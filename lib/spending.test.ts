@@ -1,4 +1,4 @@
-import { flows, summarize, type SpendTxn } from "./spending";
+import { flows, investing, summarize, type SpendTxn } from "./spending";
 import type { CategoryKind } from "./types";
 
 const kinds = new Map<string, CategoryKind>([
@@ -71,4 +71,32 @@ it("compares with the same day last month", () => {
   expect(s.difference).toBe(600);
   expect(s.trend.map((m) => m.spent)).toEqual([9400, 1000]);
   expect(sum([t({})]).difference).toBeNull();
+});
+
+it("adds up a month of investing", () => {
+  const i = (categoryId: string, amountCents: number, over = {}) => ({
+    date: "2026-12-10",
+    investment: true,
+    categoryId,
+    amountCents,
+    ...over,
+  });
+  expect(
+    investing(
+      [
+        i("transfer", 50000),
+        i("transfer", -20000),
+        i("investment-income", 1200),
+        i("investment-activity", -50000),
+        i("transfer", 700, { investment: false }),
+        i("transfer", 900, { date: "2026-11-10" }),
+      ],
+      "2026-12",
+    ),
+  ).toEqual({ added: 30000, earned: 1200 });
+});
+
+it("holds other unsorted money in, but counts unsorted money out", () => {
+  const none = { categorySource: "none" as const };
+  expect(sum([t(none), t({ ...none, amountCents: 800000 })]).spent).toBe(1000);
 });

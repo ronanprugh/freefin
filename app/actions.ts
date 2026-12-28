@@ -346,6 +346,17 @@ export async function changeRuleAction(input: unknown) {
 
 // Settings
 
+export async function setAccountKindAction(input: unknown) {
+  return run(
+    z.object({ id, kind: z.enum(["bank", "investment"]) }),
+    input,
+    async (q, v) => {
+      const r = await store.setAccountKind(q, v.id, v.kind);
+      return done(`Account updated. ${plural(r.updated)} re-sorted.`);
+    },
+  );
+}
+
 export async function createCategoryAction(input: unknown) {
   return run(
     z.object({ name, kind: z.enum(["expense", "income", "transfer"]) }),

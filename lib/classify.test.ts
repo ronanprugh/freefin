@@ -95,3 +95,63 @@ it("groups one merchant's charges", () => {
   expect(key).toBe(merchantKey("Corner Coffee 99887"));
   expect(merchantKey("12345")).toBe("12345");
 });
+
+const starter = [
+  "transfer",
+  "fees",
+  "utilities",
+  "housing",
+  "dining",
+  "health",
+  "other",
+  "investment-activity",
+  "investment-income",
+].map((id) => ({ id, name: `Name of ${id}` }));
+
+it.each([
+  ["FOOD_AND_DRINK", "dining"],
+  ["RENT_AND_UTILITIES", "utilities"],
+  ["HOME_IMPROVEMENT", "housing"],
+  ["PERSONAL_CARE", "health"],
+  ["GENERAL_SERVICES", "other"],
+  ["GOVERNMENT_AND_NON_PROFIT", "other"],
+  // Could be to a person or a lender, so only a matched pair is sorted.
+  ["TRANSFER_OUT", null],
+  ["LOAN_PAYMENTS", null],
+])("reads the Plaid label %s", (label, id) =>
+  expect(fromBankCategory(label, starter)).toBe(id),
+);
+
+it.each([
+  ["buy", -100, "investment-activity"],
+  ["sell", 100, "investment-activity"],
+  ["dividend reinvestment", -100, "investment-activity"],
+  ["dividend", 100, "investment-income"],
+  ["interest", 100, "investment-income"],
+  ["miscellaneous fee", -100, "fees"],
+  ["deposit", 100, "transfer"],
+  ["withdrawal", -100, "transfer"],
+  ["something new", -100, "investment-activity"],
+])("sorts %s in an investment account", (bankCategory, amountCents, id) =>
+  expect(
+    classify(
+      txn("VENMO ETF", { bankCategory, amountCents, investment: true }),
+      [],
+      starter,
+    ),
+  ).toMatchObject({
+    categoryId: id,
+    categorySource: "investment",
+    reviewReason: null,
+  }),
+);
+
+it("lets a rule beat the automatic investment and transfer sorting", () => {
+  for (const over of [{ investment: true }, { ownTransfer: true }])
+    expect(
+      classify(txn("THING", over), [rule({ text: "thing" })], starter),
+    ).toMatchObject({ categoryId: "dining", categorySource: "rule" });
+  expect(
+    classify(txn("THING", { ownTransfer: true }), [], starter),
+  ).toMatchObject({ categoryId: "transfer", categorySource: "transfer" });
+});

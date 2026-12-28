@@ -14,9 +14,13 @@ import {
 import { classify, ruleMatches } from "@/lib/classify";
 import { askedTooLongAgo } from "@/lib/server/review";
 import { inTransaction, mine, type Scope } from "@/lib/server/scope";
+import { ownTransfers } from "@/lib/transfers";
 import {
+  GUESSES,
   PERSONAL_PAYMENTS,
   UNCATEGORIZED,
+  type AccountKind,
+  type CategorySource,
   type ClassificationSnapshot,
   type ReviewReason,
   type RuleConditions,
@@ -317,26 +321,31 @@ export async function deleteMissing(q: Scope, id: string) {
 
 // Rules
 
-/** Re-sorts everything the owner hasn't set by hand. */
-async function resort(q: Scope): Promise<{ row: Row; next: Partial<Row> }[]> {
+/** Everything except what the owner set by hand. */
+const AUTOMATIC: CategorySource[] = ["personal", "rule", ...GUESSES];
+
+/** Finds what would be sorted differently now, among the given sources. */
+async function resort(
+  q: Scope,
+  sources: CategorySource[],
+): Promise<{ row: Row; next: Partial<Row> }[]> {
   const context = await loadContext(q);
-  const rows = await q.db
-    .select()
-    .from(transactions)
-    .where(
-      mine(
-        q,
-        transactions,
-        inArray(transactions.categorySource, [
-          "personal",
-          "rule",
-          "bank",
-          "none",
-        ]),
-      ),
-    );
+  const all = (
+    await q.db
+      .select({ t: transactions, kind: accounts.kind })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(mine(q, transactions))
+  ).map(({ t, kind }) => ({ ...t, investment: kind === "investment" }));
+  // Both sides are needed to match a transfer, whoever sorted them.
+  const paired = ownTransfers(all.filter((t) => t.reviewReason !== "missing"));
+  const rows = all.filter((t) => sources.includes(t.categorySource));
   return rows.flatMap((row) => {
-    const next = classify(row, context.rules, context.categories);
+    const next = classify(
+      { ...row, ownTransfer: paired.has(row.id) },
+      context.rules,
+      context.categories,
+    );
     // Changed and missing items stay in Review until the owner looks.
     if (row.reviewReason === "changed" || row.reviewReason === "missing")
       next.reviewReason = row.reviewReason;
@@ -355,8 +364,11 @@ async function applyRuleEdit(q: Scope) {
   return applyRules(q);
 }
 
-async function applyRules(q: Scope): Promise<Row[]> {
-  const changes = await resort(q);
+/** After an upload: new rows may complete a transfer or land in an investment. */
+export const refreshGuesses = (q: Scope) => applyRules(q, GUESSES);
+
+async function applyRules(q: Scope, sources = AUTOMATIC): Promise<Row[]> {
+  const changes = await resort(q, sources);
   const groups = Map.groupBy(changes, (c) => JSON.stringify(c.next));
   for (const group of groups.values())
     await q.db
@@ -616,5 +628,17 @@ export async function deleteEverything(q: Scope) {
       accounts,
     ])
       await tx.db.delete(table).where(mine(tx, table));
+  });
+}
+
+// Accounts
+
+export async function setAccountKind(q: Scope, id: string, kind: AccountKind) {
+  return inTransaction(q, async (tx) => {
+    await tx.db
+      .update(accounts)
+      .set({ kind })
+      .where(mine(tx, accounts, eq(accounts.id, id)));
+    return { updated: (await applyRuleEdit(tx)).length };
   });
 }

@@ -1,11 +1,31 @@
 export type CategoryKind = "expense" | "income" | "transfer";
-export type CategorySource = "manual" | "personal" | "rule" | "bank" | "none";
+export type AccountKind = "bank" | "investment";
+export type CategorySource =
+  | "manual"
+  | "personal"
+  | "rule"
+  /** Activity inside an investment account. */
+  | "investment"
+  /** Matched with the other side in another of the owner's accounts. */
+  | "transfer"
+  | "bank"
+  | "none";
+/** Sources nobody chose, which may be worked out again after an upload. */
+export const GUESSES: CategorySource[] = [
+  "investment",
+  "transfer",
+  "bank",
+  "none",
+];
 export type TxnStatus = "posted" | "pending";
 export type ReviewReason =
   "personal_payment" | "changed" | "missing" | "uncategorized";
 
 export const PERSONAL_PAYMENTS = "personal-payments";
 export const UNCATEGORIZED = "uncategorized";
+export const TRANSFER = "transfer";
+export const INVESTMENT_ACTIVITY = "investment-activity";
+export const INVESTMENT_INCOME = "investment-income";
 
 export interface ColumnMapping {
   date: string;

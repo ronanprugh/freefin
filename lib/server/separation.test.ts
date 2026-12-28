@@ -114,6 +114,7 @@ it("ignores another user's ids in every change", async () => {
   await store.setRuleEnabled(b, rule.id, false);
   await store.moveRule(b, rule.id, 1);
   await store.deleteRule(b, rule.id);
+  await store.setAccountKind(b, theirs.accountId, "investment");
   expect(await everything(a)).toEqual(before);
 });
 

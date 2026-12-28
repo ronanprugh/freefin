@@ -106,8 +106,8 @@ can restore the old category.
 **Functional Requirements:**
 
 - The system shall choose a category in this order: owner's manual choice,
-  first matching rule, Personal payments detection, bank category,
-  Uncategorized.
+  first matching rule, investment account activity, Personal payments
+  detection, transfer between own accounts, bank category, Uncategorized.
 - The user shall change one transaction, many selected ones, or all from a
   merchant, or create a rule from a correction.
 - Rules shall match on text, merchant, amount range, direction and account, and
@@ -140,8 +140,10 @@ can restore the old category.
   month, income, categories, top merchants and a six-month trend.
 - Transfers and reimbursed items shall count as neither spending nor income.
 - Refunds shall reduce spending in their category.
-- An unclassified personal payment shall count as spending if money went out,
-  and shall not count at all if money came in.
+- An unclassified transaction shall count as spending if money went out, and
+  shall not count at all if money came in.
+- Trades in investment accounts shall never count as spending. The month shall
+  show money moved into investments, and investment income apart from income.
 - Splits shall count under their own categories.
 - Selecting a category shall open its transactions for that month.
 

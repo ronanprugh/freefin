@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type {
+  AccountKind,
   CategoryKind,
   CategorySource,
   ColumnMapping,
@@ -58,6 +59,8 @@ export const accounts = pgTable(
     id: text("id").primaryKey(),
     userId: userId(),
     name: text("name").notNull(),
+    /** Trades inside an investment account are not spending. */
+    kind: text("kind").$type<AccountKind>().notNull().default("bank"),
     createdAt,
   },
   (t) => [

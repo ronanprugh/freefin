@@ -6,8 +6,10 @@ import {
   deleteEverythingAction,
   mergeCategoryAction,
   renameCategoryAction,
+  setAccountKindAction,
 } from "@/app/actions";
 import type { CategoryView } from "@/lib/server/queries";
+import type { AccountKind } from "@/lib/types";
 import { CategorySelect } from "./category-select";
 import { Modal } from "./modal";
 import { useSave } from "./toast";
@@ -156,6 +158,38 @@ function EditCategory({
         </form>
       )}
     </Modal>
+  );
+}
+
+export function AccountKinds({
+  accounts,
+}: {
+  accounts: { id: string; name: string; kind: AccountKind }[];
+}) {
+  const [busy, save] = useSave();
+  return (
+    <ul className="mt-2 divide-y divide-line">
+      {accounts.map((a) => (
+        <li key={a.id}>
+          <label className="flex min-h-14 items-center justify-between gap-4 py-1.5">
+            <span className="min-w-0 font-semibold break-words">{a.name}</span>
+            <select
+              className="field !w-44 shrink-0"
+              disabled={busy}
+              value={a.kind}
+              onChange={(e) =>
+                save(() =>
+                  setAccountKindAction({ id: a.id, kind: e.target.value }),
+                )
+              }
+            >
+              <option value="bank">Bank or card</option>
+              <option value="investment">Investment</option>
+            </select>
+          </label>
+        </li>
+      ))}
+    </ul>
   );
 }
 

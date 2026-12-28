@@ -1,17 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOutAction } from "@/app/actions";
-import { CategoryManager, DeleteEverything } from "@/components/settings";
+import {
+  AccountKinds,
+  CategoryManager,
+  DeleteEverything,
+} from "@/components/settings";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
-import { countByCategory, loadCategories } from "@/lib/server/queries";
+import {
+  countByCategory,
+  loadAccounts,
+  loadCategories,
+} from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await requireUser();
-  const [categories, counts] = await Promise.all([
+  const [categories, counts, accounts] = await Promise.all([
     loadCategories(),
     countByCategory(),
+    loadAccounts(),
   ]);
   return (
     <div className="page grid gap-10">
@@ -25,6 +34,16 @@ export default async function SettingsPage() {
           }))}
         />
       </section>
+      {accounts.length > 0 && (
+        <section>
+          <h2>Accounts</h2>
+          <p className="mt-1 text-soft">
+            Trades and reinvestments in an investment account don&apos;t count
+            as spending.
+          </p>
+          <AccountKinds accounts={accounts} />
+        </section>
+      )}
       <section>
         <h2>Your data</h2>
         <p className="mt-1 mb-3 text-soft">

@@ -12,8 +12,12 @@ import {
   type ImportPlan,
 } from "@/lib/import/plan";
 import { inTransaction, mine, type Scope } from "@/lib/server/scope";
-import { loadContext, openQuestion } from "@/lib/server/transactions";
-import type { IncomingRow } from "@/lib/types";
+import {
+  loadContext,
+  openQuestion,
+  refreshGuesses,
+} from "@/lib/server/transactions";
+import { GUESSES, type AccountKind, type IncomingRow } from "@/lib/types";
 
 async function loadExisting(q: Scope, lock = false): Promise<ExistingTxn[]> {
   const query = q.db
@@ -115,6 +119,14 @@ export async function commitImport(
     );
 
     const names = [...new Set(rows.map((r) => r.account))];
+    // Only for accounts that are new here; the owner can change it in Settings.
+    const trades = new Set(
+      rows
+        .filter((r) => /^(buy|sell|dividend)$/i.test(r.bankCategory ?? ""))
+        .map((r) => r.account),
+    );
+    const kindOf = (name: string): AccountKind =>
+      trades.has(name) ? "investment" : "bank";
     if (names.length)
       await tx.db
         .insert(accounts)
@@ -123,6 +135,7 @@ export async function commitImport(
             id: crypto.randomUUID(),
             userId: tx.userId,
             name,
+            kind: kindOf(name),
           })),
         )
         .onConflictDoNothing();
@@ -167,7 +180,7 @@ export async function commitImport(
       const back = t.reviewReason === "missing";
       if (!differs && !back) continue;
       // Only automatic guesses may be redone when the bank's details move.
-      const guess = t.categorySource === "bank" || t.categorySource === "none";
+      const guess = GUESSES.includes(t.categorySource);
       const sorted = guess ? classify(now, rules, categories) : {};
       const reviewReason =
         back || guess ? openQuestion({ ...t, ...sorted }) : t.reviewReason;
@@ -242,6 +255,8 @@ export async function commitImport(
         .update(transactions)
         .set({ reviewReason: "missing" })
         .where(mine(tx, transactions, inArray(transactions.id, missing)));
+
+    await refreshGuesses(tx);
 
     // Undoing past an upload could restore a state that no longer fits.
     await tx.db.delete(undoLog).where(mine(tx, undoLog));

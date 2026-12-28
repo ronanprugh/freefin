@@ -275,3 +275,63 @@ it("moves everything when merging a category", async () => {
     store.mergeCategory(q, "uncategorized", "other"),
   ).rejects.toThrow();
 });
+
+it("handles investment accounts and transfers between accounts", async () => {
+  const row = (
+    account: string,
+    externalId: string,
+    amountCents: number,
+    bankCategory: string,
+    date = "2026-12-20",
+  ): IncomingRow => ({
+    account,
+    externalId,
+    date,
+    amountCents,
+    bankCategory,
+    description: externalId,
+    merchant: null,
+    status: "posted",
+  });
+  const sorted = async () =>
+    Object.fromEntries(
+      (await db.select().from(transactions))
+        .filter((t) => t.externalId?.startsWith("i-"))
+        .map((t) => [t.externalId!.slice(2), t.categoryId]),
+    );
+  const broker = [
+    row("Broker", "i-deposit", 50000, "deposit"),
+    row("Broker", "i-buy", -50000, "buy"),
+    row("Broker", "i-dividend", 1200, "dividend"),
+    row("Broker", "i-reinvest", -1200, "buy"),
+  ];
+  const bank = [row("Bank", "i-out", -50000, "TRANSFER_OUT", "2026-12-19")];
+
+  await upload(bank);
+  expect(await sorted()).toEqual({ out: "uncategorized" });
+  // The other side arrives later and completes the pair.
+  await upload(broker);
+  const expected = {
+    out: "transfer",
+    deposit: "transfer",
+    buy: "investment-activity",
+    dividend: "investment-income",
+    reinvest: "investment-activity",
+  };
+  expect(await sorted()).toEqual(expected);
+  expect(await upload(broker)).toMatchObject({ unchanged: 4, changed: 0 });
+  expect(await sorted()).toEqual(expected);
+
+  const [buy] = await db
+    .select()
+    .from(transactions)
+    .where(eq(transactions.externalId, "i-buy"));
+  await store.setCategory(q, [buy.id], "gifts");
+  await store.setAccountKind(q, buy.accountId, "bank");
+  expect(await sorted()).toMatchObject({
+    buy: "gifts",
+    reinvest: "uncategorized",
+  });
+  await store.setAccountKind(q, buy.accountId, "investment");
+  expect(await sorted()).toEqual({ ...expected, buy: "gifts" });
+});

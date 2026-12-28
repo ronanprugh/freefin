@@ -21,6 +21,8 @@ const SOURCES = {
   manual: "You chose this",
   personal: "Waiting for your answer",
   rule: "Set by a rule",
+  investment: "Activity in an investment account",
+  transfer: "Matched with another of your accounts",
   bank: "From the bank's category",
   none: "Not sorted yet",
 };

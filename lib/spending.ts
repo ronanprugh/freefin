@@ -1,4 +1,10 @@
-import type { CategoryKind, CategorySource, SplitPart } from "@/lib/types";
+import {
+  INVESTMENT_INCOME,
+  TRANSFER,
+  type CategoryKind,
+  type CategorySource,
+  type SplitPart,
+} from "@/lib/types";
 
 export interface SpendTxn {
   date: string;
@@ -24,9 +30,11 @@ export function flows(
   kinds: ReadonlyMap<string, CategoryKind>,
 ): Flow[] {
   return txns.flatMap((t) => {
-    // Money received by Venmo or Zelle may be a friend paying their share, so
-    // it counts as nothing until the owner says what it was.
-    if (t.categorySource === "personal" && t.amountCents > 0) return [];
+    // Money in that nobody has sorted may be a friend's share, or the owner's
+    // own savings. Counting it would hide real spending, so it waits.
+    const unsorted =
+      t.categorySource === "personal" || t.categorySource === "none";
+    if (unsorted && t.amountCents > 0) return [];
     const parts = t.splits.length
       ? t.splits
       : [{ categoryId: t.categoryId, amountCents: t.amountCents }];
@@ -44,6 +52,25 @@ export function flows(
       ];
     });
   });
+}
+
+/** Money put into investment accounts, less money taken out, and earnings. */
+export function investing(
+  txns: (Pick<SpendTxn, "date" | "amountCents" | "categoryId"> & {
+    investment: boolean;
+  })[],
+  month: string,
+) {
+  const sum = (categoryId: string) =>
+    txns
+      .filter(
+        (t) =>
+          t.investment &&
+          t.categoryId === categoryId &&
+          t.date.startsWith(month),
+      )
+      .reduce((n, t) => n + t.amountCents, 0);
+  return { added: sum(TRANSFER), earned: sum(INVESTMENT_INCOME) };
 }
 
 const total = (list: Flow[], pick: "spent" | "earned") =>

@@ -36,11 +36,8 @@ export default async function SpendingPage({
   const now = currentDay().slice(0, 7);
   // Before this month's first upload, last month is the useful one to see.
   const month = isMonth(asked) ? asked : newest < now ? newest : now;
-  const [{ summary: s, inMonth }, categories, { review }] = await Promise.all([
-    loadSpending(month),
-    loadCategories(),
-    loadShell(),
-  ]);
+  const [{ summary: s, invested, inMonth }, categories, { review }] =
+    await Promise.all([loadSpending(month), loadCategories(), loadShell()]);
   const names = new Map(categories.map((c) => [c.id, c.name]));
   const largest = Math.max(...s.categories.map((c) => c.cents), 1);
   const peak = Math.max(...s.trend.map((t) => t.spent), 1);
@@ -79,6 +76,19 @@ export default async function SpendingPage({
               <p className="mt-4 font-semibold tabular-nums">
                 {formatWhole(s.earned)} income
               </p>
+              {invested.added !== 0 && (
+                <p className="mt-1 tabular-nums">
+                  {formatWhole(Math.abs(invested.added))}{" "}
+                  {invested.added > 0
+                    ? "moved into investments"
+                    : "taken out of investments"}
+                </p>
+              )}
+              {invested.earned >= 100 && (
+                <p className="mt-1 tabular-nums">
+                  {formatWhole(invested.earned)} investment income
+                </p>
+              )}
             </div>
             <LineChart
               line={s.line}
