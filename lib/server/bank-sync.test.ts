@@ -524,3 +524,26 @@ it("deletes only transactions, and the next sync starts over", async () => {
     { categoryId: "gifts" },
   ]);
 });
+
+it("can delete a bank's accounts and transactions when unlinking", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  await upload([{ account: "Other bank" }]);
+  // Left out since, but its history is still here.
+  const [chk] = (await banks.loadBanks(q)).links[0].accounts.filter(
+    (a) => a.state === "in",
+  );
+  await banks.chooseAccounts(q, id, [
+    { id: chk.id, include: false, since: chk.since },
+  ]);
+
+  failWith["/item/remove"] = "INTERNAL_SERVER_ERROR";
+  await expect(banks.unlink(q, id, true)).rejects.toThrow();
+  expect(await all()).toHaveLength(4);
+  failWith = {};
+  expect(await banks.unlink(q, id, true)).toBe(3);
+  expect(await db.select().from(t.accounts)).toMatchObject([
+    { name: "Other bank" },
+  ]);
+  expect(await all()).toHaveLength(1);
+});

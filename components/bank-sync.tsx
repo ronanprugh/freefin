@@ -189,28 +189,7 @@ export function BankSync({ banks }: { banks: BanksView }) {
         />
       )}
       {unlinking && (
-        <Modal
-          title={`Unlink ${unlinking.name}?`}
-          onClose={() => setUnlinking(null)}
-        >
-          <p>
-            Plaid loses access to this bank and it stops syncing. Transactions
-            already here stay. Linking it again carries on in the same accounts,
-            but uses another connection.
-          </p>
-          <button
-            className="button mt-4"
-            disabled={busy}
-            onClick={() =>
-              save(
-                () => unlinkBankAction(unlinking.id),
-                () => setUnlinking(null),
-              )
-            }
-          >
-            Unlink
-          </button>
-        </Modal>
+        <UnlinkForm bank={unlinking} onClose={() => setUnlinking(null)} />
       )}
     </>
   );
@@ -399,6 +378,62 @@ function KeysForm({
             </button>
           )}
         </div>
+      </form>
+    </Modal>
+  );
+}
+
+function UnlinkForm({ bank, onClose }: { bank: Bank; onClose: () => void }) {
+  const [busy, save] = useSave();
+  const [erase, setErase] = useState(false);
+  const count = bank.accounts.reduce((n, a) => n + a.count, 0);
+  const amount = `${count.toLocaleString("en-US")} ${count === 1 ? "transaction" : "transactions"}`;
+  return (
+    <Modal title={`Unlink ${bank.name}?`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(() => unlinkBankAction({ id: bank.id, erase }), onClose);
+        }}
+      >
+        <p>
+          Plaid loses access to this bank and it stops syncing. Linking it again
+          uses another connection.
+        </p>
+        {count > 0 && (
+          <fieldset className="mt-4">
+            <legend className="label">
+              What should happen to its {amount}?
+            </legend>
+            {(
+              [
+                [false, "Keep them", "Linking again carries on from here."],
+                [
+                  true,
+                  "Delete them",
+                  "Also deletes its accounts here and your category changes. This can't be undone.",
+                ],
+              ] as const
+            ).map(([value, title, detail]) => (
+              <label key={title} className="flex gap-3 py-2">
+                <input
+                  type="radio"
+                  name="erase"
+                  className="mt-0.5"
+                  checked={erase === value}
+                  onChange={() => setErase(value)}
+                />
+                <span>
+                  <span className="block font-semibold">{title}</span>
+                  <span className="block text-sm text-soft">{detail}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <button className="button mt-4" disabled={busy}>
+          {busy ? "Working…" : erase ? `Unlink and delete ${amount}` : "Unlink"}
+        </button>
       </form>
     </Modal>
   );

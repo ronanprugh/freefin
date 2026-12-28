@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, count, eq, isNull, max, notInArray } from "drizzle-orm";
+import { asc, count, eq, inArray, isNull, max, notInArray } from "drizzle-orm";
 import type { DB } from "@/db";
 import {
   accounts,
@@ -7,6 +7,7 @@ import {
   bankLinks,
   plaidKeys,
   transactions,
+  undoLog,
 } from "@/db/schema";
 import { addDays } from "@/lib/dates";
 import { fromInvestment, fromTransaction } from "@/lib/import/plaid";
@@ -17,7 +18,7 @@ import * as plaid from "./plaid";
 import { currentDay } from "./review";
 import { inTransaction, mine, type Scope } from "./scope";
 import { canSync, seal, unseal } from "./secrets";
-import { UserError } from "./transactions";
+import { refreshGuesses, UserError } from "./transactions";
 
 type Link = typeof bankLinks.$inferSelect;
 
@@ -312,12 +313,47 @@ export async function chooseAccounts(
   });
 }
 
-export async function unlink(q: Scope, linkId: string) {
+/**
+ * Ends Plaid's access, then forgets the bank. With `erase`, its accounts and
+ * their transactions go too. Returns how many transactions were deleted.
+ */
+export async function unlink(
+  q: Scope,
+  linkId: string,
+  erase = false,
+): Promise<number> {
   const link = await oneLink(q, linkId);
   await asking(plaid.removeItem(await login(q), tokenOf(q, link)));
-  await q.db
-    .delete(bankLinks)
-    .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
+  return inTransaction(q, async (tx) => {
+    const own = await tx.db.select().from(accounts).where(mine(tx, accounts));
+    const linked = await tx.db
+      .select()
+      .from(bankAccounts)
+      .where(mine(tx, bankAccounts));
+    const taken = new Set(linked.map((a) => a.accountId));
+    // Includes accounts that were imported once and left out later.
+    const ids = linked
+      .filter((a) => a.linkId === linkId)
+      .flatMap(
+        (a) =>
+          a.accountId ?? earlierAccount(own, link.name, a, taken)?.id ?? [],
+      );
+    await tx.db
+      .delete(bankLinks)
+      .where(mine(tx, bankLinks, eq(bankLinks.id, linkId)));
+    if (!erase || !ids.length) return 0;
+    const gone = await tx.db
+      .delete(transactions)
+      .where(mine(tx, transactions, inArray(transactions.accountId, ids)))
+      .returning({ id: transactions.id });
+    await tx.db
+      .delete(accounts)
+      .where(mine(tx, accounts, inArray(accounts.id, ids)));
+    // Undo steps may name what is gone, and transfers may have lost a side.
+    await tx.db.delete(undoLog).where(mine(tx, undoLog));
+    await refreshGuesses(tx);
+    return gone.length;
+  });
 }
 
 /** Ends access to every bank. Returns the ones Plaid didn't confirm. */

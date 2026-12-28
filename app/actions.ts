@@ -530,8 +530,12 @@ export async function syncBankAction(input: unknown) {
 }
 
 export async function unlinkBankAction(input: unknown) {
-  return run(id, input, async (q, linkId) => {
-    await banks.unlink(q, linkId);
-    return done("Bank unlinked. Its transactions stay here.");
+  return run(z.object({ id, erase: z.boolean() }), input, async (q, v) => {
+    const gone = await banks.unlink(q, v.id, v.erase);
+    return done(
+      v.erase
+        ? `Bank unlinked. ${plural(gone)} deleted.`
+        : "Bank unlinked. Its transactions stay here.",
+    );
   });
 }
