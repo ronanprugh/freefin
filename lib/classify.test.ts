@@ -172,3 +172,23 @@ it.each([
     ).categoryId,
   ).toBe(id);
 });
+
+it.each([
+  ["TARGET 00012 ANYTOWN", "FOOD_AND_DRINK", "groceries"],
+  ["Trader Joe’s", "FOOD_AND_DRINK", "groceries"],
+  ["CORNER SUPERMARKET", "Food & Drink", "groceries"],
+  ["ON TARGET TACOS", "Restaurants", "dining"],
+  ["MARKET STREET BAR", "FOOD_AND_DRINK", "dining"],
+  ["ALDINE GRILL", "FOOD_AND_DRINK", "dining"],
+  ["TARGET 00012 ANYTOWN", "GENERAL_MERCHANDISE", "shopping"],
+])("separates groceries from dining: %s (%s)", (text, bankCategory, id) => {
+  const list = [
+    ...starter,
+    { id: "groceries", name: "Groceries" },
+    { id: "shopping", name: "Shopping" },
+  ];
+  expect(classify(txn(text, { bankCategory }), [], list).categoryId).toBe(id);
+  expect(
+    classify(txn(text, { bankCategory }), [rule({ text })], list),
+  ).toMatchObject({ categoryId: "dining", categorySource: "rule" });
+});

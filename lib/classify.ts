@@ -124,6 +124,17 @@ const BANK_WORDS: [RegExp, string][] = [
   [/general services|government|^other$/i, "other"],
 ];
 
+/**
+ * Stores that Plaid files under "food and drink" along with restaurants. Only
+ * chains and the word "supermarket": plenty of bars are called a market.
+ */
+const GROCERY_STORES =
+  /\b(supermarket|target|walmart|costco|sam['’]?s club|shop ?rite|lidl|aldi|jewel[- ]osco|mariano['’]?s|trader joe|whole foods|wegmans|publix|kroger|safeway|albertsons|vons|ralphs|meijer|hy-?vee|h-e-b|h mart|sprouts farmers|stop (&|and) shop|food lion|harris teeter|winn-dixie|(the )?fresh market|instacart)\b/i;
+
+const isGroceryRun = (t: Classifiable) =>
+  /^food (&|and) drink$/i.test(labelWords(t.bankCategory)) &&
+  GROCERY_STORES.test(t.merchant || t.description);
+
 export function fromBankCategory(
   bankCategory: string | null,
   categories: { id: string; name: string }[],
@@ -192,7 +203,13 @@ export function classify(
       ruleId: null,
       reviewReason: null,
     };
-  const bank = fromBankCategory(t.bankCategory, categories);
+  const label = fromBankCategory(t.bankCategory, categories);
+  const bank =
+    label === "dining" &&
+    isGroceryRun(t) &&
+    categories.some((c) => c.id === "groceries")
+      ? "groceries"
+      : label;
   if (bank)
     return {
       categoryId: bank,
