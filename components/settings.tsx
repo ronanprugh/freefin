@@ -226,7 +226,7 @@ export function AccountList({ accounts }: { accounts: AccountRow[] }) {
               <span className="block text-sm break-words text-soft">
                 {[
                   a.nickname && a.original,
-                  a.mask && `ending in ${a.mask}`,
+                  a.mask && `****${a.mask}`,
                   a.logo
                     ? "synced"
                     : a.bank

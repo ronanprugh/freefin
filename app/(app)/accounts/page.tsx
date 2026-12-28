@@ -127,7 +127,7 @@ function Group({
                   <span className="block text-xs break-words text-soft sm:text-sm">
                     {[
                       !a.logo && (a.bank ?? "CSV uploads"),
-                      a.mask && `ending in ${a.mask}`,
+                      a.mask && `****${a.mask}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

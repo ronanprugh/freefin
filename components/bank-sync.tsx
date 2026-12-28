@@ -162,7 +162,7 @@ export function BankSync({ banks }: { banks: BanksView }) {
             one of 10 connections, even if you unlink it later.
           </p>
           <p className="mt-4 text-soft">
-            Plaid client ID ending in {banks.keys.clientIdEnd}
+            Plaid client ID ****{banks.keys.clientIdEnd}
             {banks.keys.environment === "sandbox" && " (test banks)"}{" "}
             <button
               className="min-h-11 px-1 font-semibold underline underline-offset-4"
@@ -529,7 +529,7 @@ function AccountName({
   nickname,
   mask,
 }: Pick<Bank["accounts"][number], "name" | "nickname" | "mask">) {
-  const details = [nickname && name, mask && `ending in ${mask}`]
+  const details = [nickname && name, mask && `****${mask}`]
     .filter(Boolean)
     .join(" ");
   return (

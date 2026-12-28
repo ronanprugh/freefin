@@ -52,7 +52,7 @@ export default async function AccountPage({
             {[
               account.nickname && account.original,
               !account.logo && (account.bank ?? "CSV uploads"),
-              account.mask && `ending in ${account.mask}`,
+              account.mask && `****${account.mask}`,
             ]
               .filter(Boolean)
               .join(" · ")}
