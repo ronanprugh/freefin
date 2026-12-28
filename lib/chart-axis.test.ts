@@ -19,7 +19,7 @@ it("picks round amounts that hold every value", () => {
   }
 });
 
-it("labels months, with the year at the start and each January", () => {
+it("labels months, with each year where it first shows", () => {
   expect(
     dayTicks("2026-10-05", "2027-02-10").map((t) => [t.label, t.year]),
   ).toEqual([
@@ -27,6 +27,15 @@ it("labels months, with the year at the start and each January", () => {
     ["Dec", undefined],
     ["Jan", "2027"],
     ["Feb", undefined],
+  ]);
+  // January isn't one of these.
+  expect(dayTicks("2025-08-01", "2026-12-28").map((t) => t.year)).toEqual([
+    "2025",
+    undefined,
+    "2026",
+    undefined,
+    undefined,
+    undefined,
   ]);
   expect(dayTicks("2026-01-01", "2026-12-28").length).toBeLessThanOrEqual(6);
 });

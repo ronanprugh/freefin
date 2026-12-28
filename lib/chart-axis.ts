@@ -44,9 +44,10 @@ export function dayTicks(from: string, to: string, most = 6): DayTick[] {
   const every = Math.ceil(months.length / most);
   return months
     .filter((_, i) => i % every === 0)
-    .map((m, i) => ({
+    .map((m, i, shown) => ({
       day: `${m}-01`,
       label: formatMonthShort(m),
-      year: i === 0 || m.endsWith("-01") ? m.slice(0, 4) : undefined,
+      year:
+        m.slice(0, 4) === shown[i - 1]?.slice(0, 4) ? undefined : m.slice(0, 4),
     }));
 }

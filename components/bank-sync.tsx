@@ -13,6 +13,7 @@ import {
 } from "@/app/actions";
 import { addDays, formatDate } from "@/lib/dates";
 import type { BanksView } from "@/lib/server/bank-sync";
+import { HISTORY_DAYS, SYNC_RANGES, type SyncRange } from "@/lib/sync-range";
 import { BankLogo } from "./bank-logo";
 import { Modal } from "./modal";
 import { useSave, useToast } from "./toast";
@@ -91,6 +92,7 @@ export function BankSync({ banks }: { banks: BanksView }) {
   const [editingKeys, setEditingKeys] = useState(false);
   const [choosing, setChoosing] = useState<string | null>(null);
   const [unlinking, setUnlinking] = useState<Bank | null>(null);
+  const [syncing, setSyncing] = useState<Bank | null>(null);
   const busy = saving || opening;
   const chosenBank = banks.links.find((l) => l.id === choosing);
 
@@ -120,7 +122,12 @@ export function BankSync({ banks }: { banks: BanksView }) {
                 key={l.id}
                 bank={l}
                 busy={busy}
-                onSync={() => save(() => syncBankAction(l.id))}
+                onSync={() =>
+                  // The first time, it reads everything.
+                  l.synced
+                    ? setSyncing(l)
+                    : save(() => syncBankAction({ id: l.id }))
+                }
                 onSignIn={() =>
                   openPlaid({ linkId: l.id }, () =>
                     save(
@@ -189,6 +196,7 @@ export function BankSync({ banks }: { banks: BanksView }) {
           onClose={() => setChoosing(null)}
         />
       )}
+      {syncing && <SyncForm bank={syncing} onClose={() => setSyncing(null)} />}
       {unlinking && (
         <UnlinkForm bank={unlinking} onClose={() => setUnlinking(null)} />
       )}
@@ -446,6 +454,65 @@ function UnlinkForm({ bank, onClose }: { bank: Bank; onClose: () => void }) {
   );
 }
 
+function SyncForm({ bank, onClose }: { bank: Bank; onClose: () => void }) {
+  const [busy, save] = useSave();
+  const [range, setRange] = useState<SyncRange>("month");
+  const [sure, setSure] = useState(false);
+  const sync = () =>
+    save(() => syncBankAction({ id: bank.id, range }), onClose);
+  if (sure)
+    return (
+      <Modal key="sure" title="Are you sure?" onClose={onClose}>
+        <p>
+          Transactions older than a year are unlikely to change. This reads
+          everything Plaid has, usually about two years, including from before
+          your accounts&apos; start dates.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button className="button" disabled={busy} onClick={sync}>
+            {busy ? "Syncing…" : "Sync all time"}
+          </button>
+          <button
+            className="button-quiet"
+            disabled={busy}
+            onClick={() => setSure(false)}
+          >
+            Go back
+          </button>
+        </div>
+      </Modal>
+    );
+  return (
+    <Modal key="range" title={`Sync ${bank.name}`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (range === "all") setSure(true);
+          else sync();
+        }}
+      >
+        <fieldset>
+          <legend className="label">How far back?</legend>
+          {(Object.keys(SYNC_RANGES) as SyncRange[]).map((r) => (
+            <label key={r} className="flex min-h-11 items-center gap-3">
+              <input
+                type="radio"
+                name="range"
+                checked={range === r}
+                onChange={() => setRange(r)}
+              />
+              {SYNC_RANGES[r].label}
+            </label>
+          ))}
+        </fieldset>
+        <button className="button mt-4" disabled={busy}>
+          {busy ? "Syncing…" : "Sync"}
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
 function ChooseAccounts({
   bank,
   today,
@@ -475,7 +542,7 @@ function ChooseAccounts({
             () => {
               onClose();
               if (choices.some((c) => c.include))
-                save(() => syncBankAction(bank.id));
+                save(() => syncBankAction({ id: bank.id }));
             },
           );
         }}
@@ -505,7 +572,7 @@ function ChooseAccounts({
                       className="field"
                       type="date"
                       required
-                      min={addDays(today, -730)}
+                      min={addDays(today, -HISTORY_DAYS)}
                       max={today}
                       value={c.since}
                       onChange={(e) => change(a.id, { since: e.target.value })}

@@ -19,6 +19,7 @@ import {
 import { currentDay } from "@/lib/server/review";
 import { mine, type Scope } from "@/lib/server/scope";
 import * as store from "@/lib/server/transactions";
+import { HISTORY_DAYS, SYNC_RANGES, type SyncRange } from "@/lib/sync-range";
 import { THEMES, type ColumnMapping } from "@/lib/types";
 
 export type Result<T = null> =
@@ -514,7 +515,7 @@ export async function chooseBankAccountsAction(input: unknown) {
     }),
     input,
     async (q, v) => {
-      const oldest = addDays(currentDay(), -730);
+      const oldest = addDays(currentDay(), -HISTORY_DAYS);
       if (v.choices.some((c) => c.since < oldest || c.since > currentDay()))
         throw new store.UserError("Choose a start date in the last two years.");
       await banks.chooseAccounts(q, v.linkId, v.choices);
@@ -524,8 +525,11 @@ export async function chooseBankAccountsAction(input: unknown) {
 }
 
 export async function syncBankAction(input: unknown) {
-  return run(id, input, async (q, linkId) =>
-    done(outcome(await banks.syncLink(q, linkId))),
+  const ranges = Object.keys(SYNC_RANGES) as SyncRange[];
+  return run(
+    z.object({ id, range: z.enum(ranges).optional() }),
+    input,
+    async (q, v) => done(outcome(await banks.syncLink(q, v.id, v.range))),
   );
 }
 

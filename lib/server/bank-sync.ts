@@ -7,6 +7,7 @@ import {
   inArray,
   isNull,
   max,
+  min,
   notInArray,
   sql,
 } from "drizzle-orm";
@@ -25,6 +26,7 @@ import { addDays } from "@/lib/dates";
 import { fromInvestment, fromTransaction } from "@/lib/import/plaid";
 import { positionsOn, valueOf } from "@/lib/holdings";
 import { monthsBefore } from "@/lib/net-worth";
+import { HISTORY_DAYS, SYNC_RANGES, type SyncRange } from "@/lib/sync-range";
 import type { BankProblem, IncomingRow, PlaidEnvironment } from "@/lib/types";
 import { sha256 } from "./credentials";
 import { commitImport } from "./imports";
@@ -265,7 +267,16 @@ async function saveHistory(
   // It has to match the transactions that were just read.
   if (real[0]?.day !== currentDay()) return;
   const priced = kept.some((b) => b.priced);
-  const complete = account.investment ? priced : real.length < kept.length;
+  // Before the first transaction anywhere, there is nothing to work from.
+  const [{ oldest }] = await q.db
+    .select({ oldest: min(transactions.date) })
+    .from(transactions)
+    .where(mine(q, transactions));
+  const known = oldest ? `${oldest.slice(0, 7)}-01` : currentDay();
+  const start = account.since > known ? account.since : known;
+  const complete =
+    kept.some((b) => b.estimated && b.day < addDays(start, 32)) &&
+    (priced || !account.investment);
   if (!again && complete) return;
   const txns = await q.db
     .select({
@@ -285,7 +296,7 @@ async function saveHistory(
       ),
     )
     .orderBy(asc(transactions.date));
-  const from = [account.since, txns[0]?.date ?? account.since].sort()[0];
+  const from = [start, txns[0]?.date ?? start].sort()[0];
   const moves = monthsBefore(
     real[0],
     from,
@@ -569,7 +580,6 @@ const SETTLING_DAYS = 7;
 const DAY_MS = 86_400_000;
 /** Linking again overlaps what's here, so late charges aren't missed. */
 const OVERLAP_DAYS = 7;
-const NEW_ACCOUNT_DAYS = 90;
 
 export interface SyncResult {
   added: number;
@@ -578,7 +588,11 @@ export interface SyncResult {
 }
 
 /** Brings in one bank's transactions. Throws after noting any problem. */
-export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
+export async function syncLink(
+  q: Scope,
+  linkId: string,
+  range?: SyncRange,
+): Promise<SyncResult> {
   const link = await oneLink(q, linkId);
   const total: SyncResult = { added: 0, changed: 0, missing: 0 };
   const chosen = await q.db
@@ -599,11 +613,20 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
     : null;
   const settling = (chosenAt: Date | null) =>
     !chosenAt || now.getTime() - chosenAt.getTime() < SETTLING_DAYS * DAY_MS;
+  const asked = range && addDays(currentDay(now), -SYNC_RANGES[range].days);
+  // Only all time goes past the start dates, and it moves them back.
+  const sinceOf = ({ since }: { since: string | null }) =>
+    range === "all" && asked! < since! ? asked! : since!;
   const from = new Map(
     chosen.map(({ bank }) => {
-      const since = bank.since!;
-      const start = settling(bank.chosenAt) || !lookBack || lookBack < since;
-      return [bank.plaidId, start ? since : lookBack];
+      const since = sinceOf(bank);
+      const unread =
+        !link.syncedAt || !bank.chosenAt || bank.chosenAt > link.syncedAt;
+      if (!lookBack || unread || (!asked && settling(bank.chosenAt)))
+        return [bank.plaidId, since];
+      // Reaches the last sync even when less was asked for, to leave no gap.
+      const start = asked && asked < lookBack ? asked : lookBack;
+      return [bank.plaidId, start < since ? since : start];
     }),
   );
   const names = new Map(chosen.map((c) => [c.bank.plaidId, c.name]));
@@ -636,18 +659,18 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
     if (!ids.length) continue;
     try {
       const keys = await login(q);
-      const range = {
+      const request = {
         accessToken: tokenOf(q, link),
         accountIds: ids,
         from: ids.map((id) => from.get(id)!).sort()[0],
         to: currentDay(now),
       };
       const found = investment
-        ? (await plaid.getInvestments(keys, range)).map((t) => ({
+        ? (await plaid.getInvestments(keys, request)).map((t) => ({
             id: t.account_id,
             row: fromInvestment(t, names.get(t.account_id) ?? ""),
           }))
-        : (await plaid.getTransactions(keys, range)).map((t) => ({
+        : (await plaid.getTransactions(keys, request)).map((t) => ({
             id: t.account_id,
             row: fromTransaction(t, names.get(t.account_id) ?? ""),
           }));
@@ -672,11 +695,17 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
     total.missing = r.missing;
   }
   if (!failure) {
+    for (const { bank } of chosen)
+      if (sinceOf(bank) !== bank.since)
+        await q.db
+          .update(bankAccounts)
+          .set({ since: sinceOf(bank) })
+          .where(mine(q, bankAccounts, eq(bankAccounts.id, bank.id)));
     const keys = await login(q);
     for (const { id, kind, bank } of chosen)
       await saveHistory(
         q,
-        { id, investment: kind === "investment", since: bank.since! },
+        { id, investment: kind === "investment", since: sinceOf(bank) },
         settling(bank.chosenAt),
         (days, known) =>
           valuesOn(days, known, keys, tokenOf(q, link), bank.plaidId),
@@ -773,10 +802,8 @@ export async function loadBanks(q: Scope): Promise<BanksView> {
   ]);
   const today = currentDay();
   const taken = new Set(linked.map((a) => a.accountId));
-  // New accounts start with the others, so totals cover the same time.
-  const [first = addDays(today, -NEW_ACCOUNT_DAYS)] = linked
-    .flatMap((a) => a.since ?? [])
-    .sort();
+  // New accounts go back as far as Plaid does.
+  const first = addDays(today, -HISTORY_DAYS);
   const when = new Intl.DateTimeFormat("en-US", {
     timeZone: process.env.APP_TIMEZONE || "America/Chicago",
     month: "short",

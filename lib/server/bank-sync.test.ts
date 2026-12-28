@@ -4,6 +4,7 @@ import { openEmbedded, type DB } from "@/db";
 import * as t from "@/db/schema";
 import * as banks from "./bank-sync";
 import { OWNER_ID } from "./credentials";
+import type { SyncRange } from "@/lib/sync-range";
 import type { IncomingRow } from "@/lib/types";
 import { commitImport, previewImport } from "./imports";
 import type { Scope } from "./scope";
@@ -379,6 +380,66 @@ it("goes back to the start at first, then only a month", async () => {
   vi.setSystemTime(new Date("2027-01-10T18:00:00Z"));
   await banks.syncLink(q, id);
   expect(from()).toBe("2026-11-30");
+});
+
+it("reads as far back as asked, without leaving a gap", async () => {
+  feed.push({ id: "old", date: "2025-03-05", amount: 7, name: "Old Shop" });
+  const id = await linked("new", "2026-06-01");
+  const from = async (range?: SyncRange) => {
+    await banks.syncLink(q, id, range);
+    return calls.filter((c) => c.path === "/transactions/get").at(-1)!.body
+      .start_date;
+  };
+  // Nothing has been read yet, so the choice doesn't matter.
+  expect(await from("month")).toBe("2026-06-01");
+  expect(await from("month")).toBe("2026-11-27");
+  expect(await from("quarter")).toBe("2026-09-27");
+  // Never past the start date, except for all time.
+  expect(await from("year")).toBe("2026-06-01");
+  expect(await named("Old Shop")).toEqual([]);
+
+  failWith["/transactions/get"] = "INTERNAL_SERVER_ERROR";
+  await expect(banks.syncLink(q, id, "all")).rejects.toThrow();
+  const start = async () =>
+    (await db.select().from(t.bankAccounts)).find((a) => a.plaidId === "chk")!
+      .since;
+  expect(await start()).toBe("2026-06-01");
+  failWith = {};
+  expect(await from("all")).toBe("2024-12-28");
+  expect(await start()).toBe("2024-12-28");
+  expect(await named("Old Shop")).toHaveLength(1);
+
+  // Two months without a sync.
+  vi.setSystemTime(new Date("2027-03-01T18:00:00Z"));
+  expect(await from("month")).toBe("2026-11-28");
+});
+
+it("extends the net worth history when it reads further back", async () => {
+  const [chk] = shared;
+  shared = [{ ...chk, balances: { current: 1000 } }];
+  feed.push({ id: "old", date: "2026-08-05", amount: 7, name: "Old Shop" });
+  await banks.saveKeys(q, keys);
+  const id = await banks.finishLink(q, "public-1", "Sample Bank");
+  const [a] = await db.select().from(t.bankAccounts);
+  await banks.chooseAccounts(q, id, [
+    { id: a.id, include: true, since: "2026-12-01" },
+  ]);
+  const months = async () =>
+    (await db.select().from(t.balances).orderBy(t.balances.day))
+      .filter((b) => b.estimated)
+      .map((b) => b.day.slice(0, 7));
+  await banks.syncLink(q, id);
+  expect(await months()).toEqual(["2026-12"]);
+  vi.setSystemTime(new Date("2027-01-20T18:00:00Z"));
+  await banks.syncLink(q, id, "all");
+  // From the oldest transaction, not from two years ago.
+  expect(await months()).toEqual([
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11",
+    "2026-12",
+  ]);
 });
 
 it("syncs investment activity into an investment account", async () => {
