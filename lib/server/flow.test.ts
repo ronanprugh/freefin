@@ -1,12 +1,13 @@
 /** Whole uploads and corrections against a throwaway database. */
 import { readFileSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { openEmbedded, type DB } from "@/db";
 import { rules, splits, transactions } from "@/db/schema";
 import { guessMapping, readCsv, toRows } from "@/lib/import/csv";
 import type { IncomingRow } from "@/lib/types";
 import { OWNER_ID } from "./credentials";
 import { commitImport, previewImport, StalePreviewError } from "./imports";
+import { askedTooLongAgo, inReview, shownCategory } from "./review";
 import type { Scope } from "./scope";
 import * as store from "./transactions";
 
@@ -37,6 +38,14 @@ const find = async (label: string) =>
     await db.select().from(transactions).where(eq(transactions.merchant, label))
   ).sort((a, b) => (a.date < b.date ? 1 : -1));
 const latest = async (label: string) => (await find(label))[0];
+
+// The day of the later sample, so Review's one-month limit is predictable.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-28T18:00:00Z") });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(async () => {
   db = await openEmbedded();
@@ -122,18 +131,29 @@ it("asks about each personal payment that no rule fits", async () => {
   const venmo = await find("Venmo");
   expect(venmo).toHaveLength(6);
   expect(venmo.every((t) => t.reviewReason === "personal_payment")).toBe(true);
-  // Bulk and merchant-wide edits still leave the others waiting.
+  const shown = async () => {
+    const rows = await db
+      .select({ n: count(), id: shownCategory() })
+      .from(transactions)
+      .where(eq(transactions.merchant, "Venmo"))
+      .groupBy(sql`2`);
+    return Object.fromEntries(rows.map((r) => [r.id, r.n]));
+  };
+  expect(await shown()).toEqual({ uncategorized: 5, "personal-payments": 1 });
+  const waiting = await db.select().from(transactions).where(inReview());
+  expect(waiting.length).toBeGreaterThan(0);
+  expect(waiting.every((t) => t.date >= "2026-11-28")).toBe(true);
+  expect(waiting.some((t) => askedTooLongAgo(t))).toBe(false);
+
+  // A bulk edit skips only the one Review is still asking about.
   expect(
     await store.setCategory(
       q,
       venmo.map((t) => t.id),
       "dining",
     ),
-  ).toEqual({ updated: 0, skipped: 6 });
-  expect(await store.setCategoryForMerchant(q, venmo[0].id, "dining")).toEqual({
-    updated: 1,
-    skipped: 5,
-  });
+  ).toEqual({ updated: 5, skipped: 1 });
+  await store.setCategory(q, [venmo[0].id], "dining");
   await upload(later);
   const after = await find("Venmo");
   expect(after[0]).toMatchObject({
@@ -141,6 +161,22 @@ it("asks about each personal payment that no rule fits", async () => {
     reviewReason: "personal_payment",
   });
   expect(after[1]).toMatchObject({ categoryId: "dining", reviewReason: null });
+});
+
+it("keeps old changed and missing transactions in Review", async () => {
+  const [old] = (await find("Green Basket Market")).slice(-1);
+  expect(old.date < "2026-11-28").toBe(true);
+  for (const reviewReason of ["changed", "missing"] as const) {
+    await db
+      .update(transactions)
+      .set({ reviewReason })
+      .where(eq(transactions.id, old.id));
+    const ids = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(inReview());
+    expect(ids).toContainEqual({ id: old.id });
+  }
 });
 
 it("lets a rule sort personal payments, and asks again without it", async () => {

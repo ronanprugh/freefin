@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, isNotNull, lt } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt } from "drizzle-orm";
 import { cache } from "react";
 import {
   accounts,
@@ -10,16 +10,23 @@ import {
   transactions,
   undoLog,
 } from "@/db/schema";
-import { addMonths, daysInMonth, today } from "@/lib/dates";
+import { addMonths, daysInMonth } from "@/lib/dates";
 import { requireUser } from "@/lib/server/auth";
+import {
+  askedTooLongAgo,
+  currentDay,
+  inReview,
+  shownCategory,
+} from "@/lib/server/review";
 import { mine } from "@/lib/server/scope";
 import { flows, summarize } from "@/lib/spending";
-import type {
-  CategoryKind,
-  CategorySource,
-  PreviousState,
-  ReviewReason,
-  SplitPart,
+import {
+  UNCATEGORIZED,
+  type CategoryKind,
+  type CategorySource,
+  type PreviousState,
+  type ReviewReason,
+  type SplitPart,
 } from "@/lib/types";
 
 export interface CategoryView {
@@ -47,7 +54,7 @@ export interface TxnView {
   splits: SplitPart[];
 }
 
-export const currentDay = () => today(process.env.APP_TIMEZONE || undefined);
+export { currentDay };
 
 export const loadCategories = cache(async (): Promise<CategoryView[]> => {
   const q = await requireUser();
@@ -77,7 +84,7 @@ export async function loadShell() {
   const [review] = await q.db
     .select({ n: count() })
     .from(transactions)
-    .where(mine(q, transactions, isNotNull(transactions.reviewReason)));
+    .where(mine(q, transactions, inReview()));
   const [undo] = await q.db
     .select({ label: undoLog.label })
     .from(undoLog)
@@ -112,7 +119,7 @@ export async function loadTxns(
         transactions,
         filter.from ? gte(transactions.date, filter.from) : undefined,
         filter.before ? lt(transactions.date, filter.before) : undefined,
-        filter.review ? isNotNull(transactions.reviewReason) : undefined,
+        filter.review ? inReview() : undefined,
       ),
     )
     .orderBy(desc(transactions.date), transactions.id);
@@ -138,9 +145,9 @@ export async function loadTxns(
     label: name || t.merchant || t.description,
     description: t.description,
     amountCents: t.amountCents,
-    categoryId: t.categoryId,
+    categoryId: askedTooLongAgo(t) ? UNCATEGORIZED : t.categoryId,
     source: t.categorySource,
-    reviewReason: t.reviewReason,
+    reviewReason: askedTooLongAgo(t) ? null : t.reviewReason,
     previous: t.previous,
     bankCategory: t.bankCategory,
     note: t.note,
@@ -191,11 +198,12 @@ export async function loadRules() {
 
 export async function countByCategory() {
   const q = await requireUser();
+  const id = shownCategory().as("shown");
   const rows = await q.db
-    .select({ id: transactions.categoryId, n: count() })
+    .select({ id, n: count() })
     .from(transactions)
     .where(mine(q, transactions))
-    .groupBy(transactions.categoryId);
+    .groupBy(id);
   return new Map(rows.map((r) => [r.id, r.n]));
 }
 

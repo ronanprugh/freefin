@@ -51,6 +51,13 @@ export function addMonths(month: string, n: number): string {
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
 }
 
+/** The same day a month earlier, or that month's last day. */
+export function monthBefore(date: string): string {
+  const month = addMonths(date.slice(0, 7), -1);
+  const day = Math.min(Number(date.slice(8)), daysInMonth(month));
+  return `${month}-${String(day).padStart(2, "0")}`;
+}
+
 export function daysInMonth(month: string): number {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).getUTCDate();

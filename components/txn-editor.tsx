@@ -98,7 +98,11 @@ export function TxnEditor({
           value={category}
           onChange={setCategory}
         />
-        <p className="mt-1 text-sm text-soft">{SOURCES[t.source]}</p>
+        <p className="mt-1 text-sm text-soft">
+          {t.source === "personal" && !t.reviewReason
+            ? SOURCES.none
+            : SOURCES[t.source]}
+        </p>
         {personal ? (
           <p className="mt-3 text-sm">
             This answers only this payment. To sort regular ones automatically,

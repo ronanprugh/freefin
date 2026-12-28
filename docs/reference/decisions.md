@@ -15,6 +15,11 @@ from one person (December 2026). Payments that no rule fits still ask.
 **Missing is flagged, not deleted.** A short or filtered export would otherwise
 erase history.
 
+**Review forgets questions after a month.** The owner found the backlog too
+long. Unanswered payments and unsorted transactions dated over a month ago show
+as Uncategorized, where bulk edits can sort them. Received payments among them
+still don't count toward totals. Changed and missing ones stay in Review.
+
 **Everything belongs to a user.** Every table of personal data has a `user_id`.
 Links between those tables include it, so the database itself refuses to connect
 two users' rows. Categories are per user, and starter ones share the same ids.

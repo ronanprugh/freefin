@@ -120,6 +120,8 @@ can restore the old category.
 - The system shall place every Venmo or Zelle transaction that no rule fits in
   Personal payments and Review. Bulk and merchant-wide edits shall skip it until
   the owner has classified it individually.
+- Personal payments and unsorted transactions dated over a month ago shall leave
+  Review and show as Uncategorized.
 - Review shall contain personal payments, changed, missing and uncategorized
   items, each with its reason.
 

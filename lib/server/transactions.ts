@@ -12,6 +12,7 @@ import {
   uploads,
 } from "@/db/schema";
 import { classify, ruleMatches } from "@/lib/classify";
+import { askedTooLongAgo } from "@/lib/server/review";
 import { inTransaction, mine, type Scope } from "@/lib/server/scope";
 import {
   PERSONAL_PAYMENTS,
@@ -44,7 +45,8 @@ export async function loadContext(q: Scope) {
 }
 
 /** Waiting for the owner's answer. A rule may give it, a bulk edit may not. */
-const awaitingAnswer = (t: Row) => t.categorySource === "personal";
+const awaitingAnswer = (t: Row) =>
+  t.categorySource === "personal" && !askedTooLongAgo(t);
 
 /** Why a transaction still needs a look, leaving "missing" aside. */
 export function openQuestion(

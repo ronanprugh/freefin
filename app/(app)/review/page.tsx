@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ReviewCard } from "@/components/review-card";
 import { requireUser } from "@/lib/server/auth";
 import { loadCategories, loadTxns } from "@/lib/server/queries";
@@ -33,6 +34,13 @@ export default async function ReviewPage() {
   return (
     <div className="page">
       <h1>Review</h1>
+      <p className="mt-2 max-w-prose text-soft">
+        Anything unanswered after a month moves to{" "}
+        <Link className="underline" href="/transactions?category=uncategorized">
+          Uncategorized
+        </Link>
+        .
+      </p>
       {txns.length === 0 && (
         <p className="mt-3 text-soft">
           You&apos;re all caught up. New questions appear here after an upload.
