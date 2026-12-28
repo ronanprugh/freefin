@@ -43,7 +43,7 @@ export async function loadContext(q: Scope) {
   };
 }
 
-/** Waiting for the owner's own answer; nothing automatic may give it. */
+/** Waiting for the owner's answer. A rule may give it, a bulk edit may not. */
 const awaitingAnswer = (t: Row) => t.categorySource === "personal";
 
 /** Why a transaction still needs a look, leaving "missing" aside. */
@@ -315,7 +315,7 @@ export async function deleteMissing(q: Scope, id: string) {
 
 // Rules
 
-/** Re-sorts everything the owner hasn't set or been asked about. */
+/** Re-sorts everything the owner hasn't set by hand. */
 async function resort(q: Scope): Promise<{ row: Row; next: Partial<Row> }[]> {
   const context = await loadContext(q);
   const rows = await q.db
@@ -325,7 +325,12 @@ async function resort(q: Scope): Promise<{ row: Row; next: Partial<Row> }[]> {
       mine(
         q,
         transactions,
-        inArray(transactions.categorySource, ["rule", "bank", "none"]),
+        inArray(transactions.categorySource, [
+          "personal",
+          "rule",
+          "bank",
+          "none",
+        ]),
       ),
     );
   return rows.flatMap((row) => {
@@ -376,13 +381,10 @@ export async function previewRule(q: Scope, conditions: RuleConditions) {
       .where(mine(q, transactions))
       .orderBy(desc(transactions.date))
   ).filter((t) => ruleMatches(conditions, t));
-  const free = rows.filter(
-    (t) => t.categorySource !== "manual" && !awaitingAnswer(t),
-  );
+  const free = rows.filter((t) => t.categorySource !== "manual");
   return {
     matches: free.length,
-    manual: rows.filter((t) => t.categorySource === "manual").length,
-    personal: rows.filter(awaitingAnswer).length,
+    manual: rows.length - free.length,
     examples: free.slice(0, 5).map((t) => ({
       id: t.id,
       date: t.date,

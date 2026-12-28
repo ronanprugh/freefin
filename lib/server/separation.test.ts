@@ -119,7 +119,7 @@ it("ignores another user's ids in every change", async () => {
 
 it("keeps wide changes to one user", async () => {
   const before = await everything(a);
-  expect((await store.previewRule(b, { text: "venmo" })).personal).toBe(6);
+  expect((await store.previewRule(b, { text: "venmo" })).matches).toBe(6);
   await store.saveRule(b, {
     conditions: { text: "noodle" },
     categoryId: "travel",

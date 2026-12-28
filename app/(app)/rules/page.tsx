@@ -17,7 +17,7 @@ export default async function RulesPage() {
       <h1>Rules</h1>
       <p className="mt-2 max-w-prose text-soft">
         The first rule that fits wins. Rules never change a category you set by
-        hand, and never answer for Venmo or Zelle.
+        hand. Venmo and Zelle payments that no rule fits wait in Review.
       </p>
       <RuleList rules={rules} categories={categories} accounts={accounts} />
     </div>

@@ -16,7 +16,7 @@ upload, unless the bank changes the transaction itself.**
 - Re-uploading the same file changes nothing: 0 new, 0 changed.
 - An unchanged transaction keeps its category, split, note and review state.
 - A changed transaction always loses its classification and returns to Review.
-- Every new Venmo or Zelle transaction prompts the owner; no rule can skip it.
+- Every new Venmo or Zelle transaction prompts the owner, unless a rule fits.
 - Any classification can be corrected in at most three taps from a list.
 
 ## User Stories
@@ -106,7 +106,7 @@ can restore the old category.
 **Functional Requirements:**
 
 - The system shall choose a category in this order: owner's manual choice,
-  Personal payments detection, first matching rule, bank category,
+  first matching rule, Personal payments detection, bank category,
   Uncategorized.
 - The user shall change one transaction, many selected ones, or all from a
   merchant, or create a rule from a correction.
@@ -117,15 +117,15 @@ can restore the old category.
 - The user shall split a transaction; parts shall add up exactly to the total.
 - The user shall rename a merchant; future uploads shall use the new name.
 - The user shall undo the last changes, newest first, until the next upload, category merge or edit to an existing rule.
-- The system shall place every Venmo or Zelle transaction in Personal payments
-  and Review. Rules, bulk edits and merchant-wide edits shall skip it until the
-  owner has classified it individually.
+- The system shall place every Venmo or Zelle transaction that no rule fits in
+  Personal payments and Review. Bulk and merchant-wide edits shall skip it until
+  the owner has classified it individually.
 - Review shall contain personal payments, changed, missing and uncategorized
   items, each with its reason.
 
 **Proof Artifacts:**
 
-- Test: `classify.test.ts` proves a matching rule cannot skip a Venmo prompt
+- Test: `classify.test.ts` proves only a matching rule can skip a Venmo prompt
 - Screenshot: Review shows old and new values for a changed transaction
 
 ### Unit 4: Spending
@@ -208,7 +208,8 @@ alone. Bars are labelled directly.
 
 1. **Idempotence**: re-uploading a file gives 0 new and 0 changed.
 2. **Retention**: 100% of unchanged transactions keep their classification.
-3. **Prompting**: 100% of new Venmo and Zelle transactions reach Review.
+3. **Prompting**: 100% of new Venmo and Zelle transactions that no rule
+   fits reach Review.
 
 ## Assumptions
 

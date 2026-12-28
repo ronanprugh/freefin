@@ -13,8 +13,8 @@ Next.js 16 differs from older versions. Read the relevant guide in
   `run()` in `app/actions.ts`.
 - **Every query** on someone's data uses `mine()` from `lib/server/scope.ts`, and
   every new table of it gets a `user_id`. Extend `separation.test.ts` too.
-- **Personal payments:** nothing automatic may answer for the owner. Keep that
-  check ahead of rules in `classify()`.
+- **Personal payments:** a matching rule may sort one. Bulk edits and bank
+  categories may not, so the rest wait in Review.
 - **Migrations:** change `db/schema`, then `pnpm db:generate`. Don't edit a
   migration that has shipped.
 - **Gates:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test:ci`.

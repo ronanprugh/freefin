@@ -30,20 +30,22 @@ const rule = (conditions: object, categoryId = "dining", enabled = true) => ({
 });
 
 it.each(["VENMO PAYMENT 123", "Zelle to Sam", "ZELLE* SAM"])(
-  "never lets a rule answer for %s",
-  (d) =>
-    expect(
-      classify(
-        txn(d, { bankCategory: "Transfer" }),
-        [rule({ direction: "out" })],
-        categories,
-      ),
-    ).toEqual({
+  "asks about %s unless a rule fits",
+  (d) => {
+    const t = txn(d, { bankCategory: "Transfer" });
+    expect(classify(t, [rule({ direction: "out" })], categories)).toEqual({
+      categoryId: "dining",
+      categorySource: "rule",
+      ruleId: "dining",
+      reviewReason: null,
+    });
+    expect(classify(t, [rule({ direction: "in" })], categories)).toEqual({
       categoryId: "personal-payments",
       categorySource: "personal",
       ruleId: null,
       reviewReason: "personal_payment",
-    }),
+    });
+  },
 );
 
 it("uses the first enabled rule, then the bank, then asks", () => {

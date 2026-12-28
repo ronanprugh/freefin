@@ -294,15 +294,18 @@ function RuleEditor({
                 </li>
               ))}
             </ul>
-            {(preview.manual > 0 || preview.personal > 0) && (
+            {preview.manual > 0 && (
               <p className="mt-2 text-sm text-soft">
-                Leaves alone {preview.manual} you set by hand and{" "}
-                {preview.personal} waiting for your answer.
+                Also matches {preview.manual} you set by hand, which won&apos;t
+                change.
               </p>
             )}
-            <p className="mt-2 text-sm text-soft">
-              A rule higher in the list still wins.
-            </p>
+            {/* A new rule goes to the top, so nothing can outrank it. */}
+            {rule && (
+              <p className="mt-2 text-sm text-soft">
+                A rule higher in the list still wins.
+              </p>
+            )}
           </div>
         )}
         <button className="button" disabled={busy || badAmount || !category}>

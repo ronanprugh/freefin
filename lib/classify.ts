@@ -92,21 +92,14 @@ export function fromBankCategory(
 }
 
 /**
- * Sorts a transaction the owner has not set by hand. Personal payments come
- * before rules on purpose: no rule may answer that prompt for the owner.
+ * Sorts a transaction the owner has not set by hand. A Venmo or Zelle payment
+ * that no rule fits asks the owner, because the bank's category can't know.
  */
 export function classify(
   t: Classifiable,
   rules: RuleLike[],
   categories: { id: string; name: string }[],
 ): Classification {
-  if (isPersonalPayment(t))
-    return {
-      categoryId: PERSONAL_PAYMENTS,
-      categorySource: "personal",
-      ruleId: null,
-      reviewReason: "personal_payment",
-    };
   const rule = rules.find((r) => r.enabled && ruleMatches(r.conditions, t));
   if (rule)
     return {
@@ -114,6 +107,13 @@ export function classify(
       categorySource: "rule",
       ruleId: rule.id,
       reviewReason: null,
+    };
+  if (isPersonalPayment(t))
+    return {
+      categoryId: PERSONAL_PAYMENTS,
+      categorySource: "personal",
+      ruleId: null,
+      reviewReason: "personal_payment",
     };
   const bank = fromBankCategory(t.bankCategory, categories);
   if (bank)

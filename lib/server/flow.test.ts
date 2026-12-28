@@ -118,14 +118,11 @@ it("rejects a commit when something changed after the preview", async () => {
   ).rejects.toBeInstanceOf(StalePreviewError);
 });
 
-it("prompts for every personal payment, whatever the rules and bulk edits", async () => {
-  await store.saveRule(q, {
-    conditions: { text: "venmo" },
-    categoryId: "dining",
-  });
+it("asks about each personal payment that no rule fits", async () => {
   const venmo = await find("Venmo");
   expect(venmo).toHaveLength(6);
   expect(venmo.every((t) => t.reviewReason === "personal_payment")).toBe(true);
+  // Bulk and merchant-wide edits still leave the others waiting.
   expect(
     await store.setCategory(
       q,
@@ -144,6 +141,41 @@ it("prompts for every personal payment, whatever the rules and bulk edits", asyn
     reviewReason: "personal_payment",
   });
   expect(after[1]).toMatchObject({ categoryId: "dining", reviewReason: null });
+});
+
+it("lets a rule sort personal payments, and asks again without it", async () => {
+  const [mine] = await find("Venmo");
+  await store.setCategory(q, [mine.id], "gifts");
+  const conditions = { text: "venmo" };
+  expect(await store.previewRule(q, conditions)).toMatchObject({
+    matches: 5,
+    manual: 1,
+  });
+  const add = () => store.saveRule(q, { conditions, categoryId: "housing" });
+  const categoriesOf = async () =>
+    (await find("Venmo")).map((t) => [t.categoryId, t.reviewReason]);
+  const waiting = await categoriesOf();
+
+  await add();
+  expect(await categoriesOf()).toEqual([
+    ["gifts", null],
+    ...Array(5).fill(["housing", null]),
+  ]);
+  const zelle = await find("Zelle");
+  expect(zelle.every((t) => t.reviewReason === "personal_payment")).toBe(true);
+  await store.undoLast(q);
+  expect(await categoriesOf()).toEqual(waiting);
+
+  await add();
+  await upload(later);
+  expect((await find("Venmo"))[0]).toMatchObject({
+    date: "2026-12-28",
+    categoryId: "housing",
+    reviewReason: null,
+  });
+  const [rule] = await db.select().from(rules);
+  await store.deleteRule(q, rule.id);
+  expect((await find("Venmo"))[0].reviewReason).toBe("personal_payment");
 });
 
 it("applies a rule to past and future rows, but not manual choices", async () => {

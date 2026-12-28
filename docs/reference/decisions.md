@@ -8,7 +8,9 @@ card purchase changes those when it posts.
 could be a changed charge or a different one. Guessing wrong either loses a
 correction or hides a purchase.
 
-**Personal payments come before rules.** The owner wants to be asked every time.
+**Rules can sort personal payments.** At first every one asked, whatever the
+rules said. The owner changed this after wanting a rule for a regular payment
+from one person (December 2026). Payments that no rule fits still ask.
 
 **Missing is flagged, not deleted.** A short or filtered export would otherwise
 erase history.

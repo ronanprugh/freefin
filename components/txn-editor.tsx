@@ -101,7 +101,8 @@ export function TxnEditor({
         <p className="mt-1 text-sm text-soft">{SOURCES[t.source]}</p>
         {personal ? (
           <p className="mt-3 text-sm">
-            Venmo and Zelle payments are always answered one at a time.
+            This answers only this payment. To sort regular ones automatically,
+            add a rule under Rules with the person&apos;s name.
           </p>
         ) : (
           <fieldset className="mt-3">

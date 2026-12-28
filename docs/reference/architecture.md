@@ -27,7 +27,7 @@ db/               schema, migrations, connection
 | Value      | Meaning                               | Redone when rules change |
 | ---------- | ------------------------------------- | ------------------------ |
 | `manual`   | The owner chose it                    | No                       |
-| `personal` | Venmo or Zelle, waiting for an answer | No                       |
+| `personal` | Venmo or Zelle, waiting for an answer | Yes                      |
 | `rule`     | A rule                                | Yes                      |
 | `bank`     | The bank's label                      | Yes                      |
 | `none`     | Nothing fits                          | Yes                      |

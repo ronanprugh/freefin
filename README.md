@@ -8,8 +8,8 @@ once, and it stays corrected.
   category is cleared and it goes to Review.
 - **Rules.** Match on merchant, text, amount, direction or account, and see what
   a rule fits before saving it.
-- **Personal payments.** Every Venmo and Zelle transaction asks what it was for.
-  Rules and bulk edits can't skip the question.
+- **Personal payments.** Venmo and Zelle transactions ask what they were for,
+  unless one of your rules fits. Bulk edits can't skip the question.
 - **Spending.** The month against last month, by category and merchant.
 
 Next.js, Postgres (Neon) and Drizzle, hosted on Vercel.
