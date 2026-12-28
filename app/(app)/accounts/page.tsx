@@ -60,7 +60,11 @@ export default async function AccountsPage() {
                 </p>
               )}
               <div className="mt-3">
-                <BalanceChart points={totalByDay(accounts)} label="Net worth" />
+                <BalanceChart
+                  points={totalByDay(accounts)}
+                  label="Net worth"
+                  investments={accounts.some((a) => a.kind === "investment")}
+                />
               </div>
             </>
           )}

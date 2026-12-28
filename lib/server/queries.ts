@@ -145,6 +145,7 @@ export async function loadBalances(): Promise<AccountBalance[]> {
         accountId: balances.accountId,
         day: balances.day,
         cents: balances.cents,
+        estimated: balances.estimated,
       })
       .from(balances)
       .where(mine(q, balances))
@@ -155,9 +156,10 @@ export async function loadBalances(): Promise<AccountBalance[]> {
   return list.map((a) => ({
     ...a,
     live: live.has(a.id),
-    balances: (byAccount.get(a.id) ?? []).map(({ day, cents }) => ({
+    balances: (byAccount.get(a.id) ?? []).map(({ day, cents, estimated }) => ({
       day,
       cents,
+      estimated,
     })),
   }));
 }

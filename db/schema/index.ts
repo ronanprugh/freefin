@@ -88,7 +88,7 @@ export const accounts = pgTable(
   ],
 );
 
-/** What the bank said an account held, at most once a day. */
+/** What an account held, at most once a day. */
 export const balances = pgTable(
   "balances",
   {
@@ -97,6 +97,8 @@ export const balances = pgTable(
     day: date("day", { mode: "string" }).notNull(),
     /** Negative when owed. */
     cents: bigint("cents", { mode: "number" }).notNull(),
+    /** Worked out from transactions, for a month before syncing began. */
+    estimated: boolean("estimated").notNull().default(false),
   },
   (t) => [
     primaryKey({

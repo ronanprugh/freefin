@@ -1,9 +1,39 @@
 /** What accounts are worth over time. Money owed is negative. */
-import type { AccountKind } from "@/lib/types";
+import { addMonths } from "@/lib/dates";
+import { TRANSFER, type AccountKind } from "@/lib/types";
 
 export interface Point {
   day: string;
   cents: number;
+  /** Worked out from transactions, not reported by the bank. */
+  estimated: boolean;
+}
+
+/**
+ * An account's balance at the end of the first day of each month, worked back
+ * from a known balance by taking away what happened since. Past prices aren't
+ * known, so an investment account only follows money moved in and out.
+ */
+export function monthsBefore(
+  known: { day: string; cents: number },
+  from: string,
+  before: string,
+  investment: boolean,
+  txns: { date: string; amountCents: number; categoryId: string }[],
+): { day: string; cents: number }[] {
+  const moves = txns.filter((t) => !investment || t.categoryId === TRANSFER);
+  const marks = [];
+  for (let m = from.slice(0, 7); `${m}-01` < before; m = addMonths(m, 1)) {
+    const day = `${m}-01`;
+    if (day < from) continue;
+    const since = moves
+      .filter((t) => t.date > day && t.date <= known.day)
+      .reduce((n, t) => n + t.amountCents, 0);
+    const cents = known.cents - since;
+    // Losses since then could otherwise make it look like a debt.
+    marks.push({ day, cents: investment ? Math.max(0, cents) : cents });
+  }
+  return marks;
 }
 
 export interface Tracked {
@@ -22,7 +52,7 @@ export function totalByDay(accounts: Tracked[]): Point[] {
     ...new Set(accounts.flatMap((a) => a.balances.map((b) => b.day))),
   ].sort();
   const newest = days.at(-1);
-  const totals = days.map((day) => ({ day, cents: 0 }));
+  const totals = days.map((day) => ({ day, cents: 0, estimated: false }));
   for (const { live, balances } of accounts) {
     const last = balances.at(-1);
     if (!last) continue;
@@ -30,7 +60,9 @@ export function totalByDay(accounts: Tracked[]): Point[] {
     for (const total of totals) {
       while (balances[next]?.day <= total.day) next++;
       const stopped = !live && (total.day > last.day || total.day === newest);
-      if (next && !stopped) total.cents += balances[next - 1].cents;
+      if (!next || stopped) continue;
+      total.cents += balances[next - 1].cents;
+      total.estimated ||= balances[next - 1].estimated;
     }
   }
   return totals;

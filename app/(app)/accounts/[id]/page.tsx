@@ -69,7 +69,11 @@ export default async function AccountPage({
                 {!account.live && ". It no longer syncs."}
               </p>
               <div className="mt-3">
-                <BalanceChart points={account.balances} label="Balance" />
+                <BalanceChart
+                  points={account.balances}
+                  label="Balance"
+                  investments={account.kind === "investment"}
+                />
               </div>
             </>
           ) : (

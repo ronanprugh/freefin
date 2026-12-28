@@ -2,6 +2,7 @@ import "server-only";
 import {
   asc,
   count,
+  desc,
   eq,
   inArray,
   isNull,
@@ -21,6 +22,7 @@ import {
 } from "@/db/schema";
 import { addDays } from "@/lib/dates";
 import { fromInvestment, fromTransaction } from "@/lib/import/plaid";
+import { monthsBefore } from "@/lib/net-worth";
 import type { BankProblem, IncomingRow, PlaidEnvironment } from "@/lib/types";
 import { sha256 } from "./credentials";
 import { commitImport } from "./imports";
@@ -191,9 +193,78 @@ async function saveBalances(
       })
       .onConflictDoUpdate({
         target: [balances.userId, balances.accountId, balances.day],
-        set: { cents: sql`excluded.cents` },
+        set: { cents: sql`excluded.cents`, estimated: false },
       });
   }
+}
+
+/**
+ * Works out an account's balance on the first of each month before syncing
+ * began, and keeps it. Done once, and again while older transactions can still
+ * arrive, so that opening a page never has to.
+ */
+async function saveHistory(
+  q: Scope,
+  account: { id: string; investment: boolean; since: string },
+  again: boolean,
+) {
+  const kept = await q.db
+    .select()
+    .from(balances)
+    .where(mine(q, balances, eq(balances.accountId, account.id)))
+    .orderBy(desc(balances.day));
+  const real = kept.filter((b) => !b.estimated);
+  // It has to match the transactions that were just read.
+  if (real[0]?.day !== currentDay()) return;
+  if (!again && real.length < kept.length) return;
+  const txns = await q.db
+    .select({
+      date: transactions.date,
+      amountCents: transactions.amountCents,
+      categoryId: transactions.categoryId,
+      reviewReason: transactions.reviewReason,
+    })
+    .from(transactions)
+    .where(
+      mine(
+        q,
+        transactions,
+        eq(transactions.accountId, account.id),
+        // The bank's balance doesn't include these yet.
+        eq(transactions.status, "posted"),
+      ),
+    )
+    .orderBy(asc(transactions.date));
+  const from = [account.since, txns[0]?.date ?? account.since].sort()[0];
+  const marks = monthsBefore(
+    real[0],
+    from,
+    real[real.length - 1].day,
+    account.investment,
+    // The bank no longer has the missing ones.
+    txns.filter((t) => t.reviewReason !== "missing"),
+  );
+  await inTransaction(q, async (tx) => {
+    await tx.db
+      .delete(balances)
+      .where(
+        mine(
+          tx,
+          balances,
+          eq(balances.accountId, account.id),
+          eq(balances.estimated, true),
+        ),
+      );
+    if (marks.length)
+      await tx.db.insert(balances).values(
+        marks.map((m) => ({
+          ...m,
+          userId: tx.userId,
+          accountId: account.id,
+          estimated: true,
+        })),
+      );
+  });
 }
 
 /** Only decoration, so a failure never gets in the way. */
@@ -451,7 +522,12 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
   const link = await oneLink(q, linkId);
   const total: SyncResult = { added: 0, changed: 0, missing: 0 };
   const chosen = await q.db
-    .select({ bank: bankAccounts, id: accounts.id, name: accounts.name })
+    .select({
+      bank: bankAccounts,
+      id: accounts.id,
+      name: accounts.name,
+      kind: accounts.kind,
+    })
     .from(bankAccounts)
     .innerJoin(accounts, eq(accounts.id, bankAccounts.accountId))
     .where(mine(q, bankAccounts, eq(bankAccounts.linkId, linkId)));
@@ -461,13 +537,12 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
   const lookBack = link.syncedAt
     ? addDays(currentDay(link.syncedAt), -LOOK_BACK_DAYS)
     : null;
+  const settling = (chosenAt: Date | null) =>
+    !chosenAt || now.getTime() - chosenAt.getTime() < SETTLING_DAYS * DAY_MS;
   const from = new Map(
     chosen.map(({ bank }) => {
       const since = bank.since!;
-      const settling =
-        !bank.chosenAt ||
-        now.getTime() - bank.chosenAt.getTime() < SETTLING_DAYS * DAY_MS;
-      const start = settling || !lookBack || lookBack < since;
+      const start = settling(bank.chosenAt) || !lookBack || lookBack < since;
       return [bank.plaidId, start ? since : lookBack];
     }),
   );
@@ -536,6 +611,13 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
     total.changed = r.changed;
     total.missing = r.missing;
   }
+  if (!failure)
+    for (const { id, kind, bank } of chosen)
+      await saveHistory(
+        q,
+        { id, investment: kind === "investment", since: bank.since! },
+        settling(bank.chosenAt),
+      );
   await q.db
     .update(bankLinks)
     .set(

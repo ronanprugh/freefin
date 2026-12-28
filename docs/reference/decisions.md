@@ -80,11 +80,17 @@ own account here, filled only by Plaid. Uploads fill only the others, so a file'
 rows for a synced account are left out. Joining the two was confusing. Linking a
 bank again finds its earlier accounts by bank and last digits.
 
-**Balances are kept once a day, and never worked out.** Every sync already asks Plaid
-for the account list, which includes balances, so they cost nothing extra. History
-starts at the first sync: past investment values can't be rebuilt from transactions.
-Uploaded accounts have no balance and stay out of net worth. An unlinked account
-counts up to its last balance and no further.
+**Balances are kept once a day.** Every sync already asks Plaid for the account list,
+which includes balances, so they cost nothing extra. Uploaded accounts have no balance
+and stay out of net worth. An unlinked account counts up to its last balance and no
+further.
+
+**Earlier months are worked out when syncing, and saved.** The first sync takes today's
+balance and subtracts later transactions to get the first of each month, back to the
+account's start date. It repeats for a week, while old transactions still arrive. Pages
+only add up saved rows. They are kept per account, so each account has a history too.
+Past prices aren't known, so investments only follow money moved in and out, and the
+graph shows this part dashed.
 
 **Bank logos come from Plaid, and are stored.** The lookups are free. Loading them from
 another site would tell it who banks where. Banks without one show their name.

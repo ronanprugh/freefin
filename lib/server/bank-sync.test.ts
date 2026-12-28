@@ -569,6 +569,7 @@ it("keeps one balance a day, with cards as money owed", async () => {
   };
   const saved = async () =>
     (await db.select().from(t.balances))
+      .filter((b) => !b.estimated)
       .map((b) => [b.day, b.cents])
       .sort((x, y) => (`${x}` < `${y}` ? -1 : 1));
 
@@ -621,4 +622,46 @@ it("saves the bank's logo once, and never fails because of it", async () => {
   const before = asked();
   await banks.syncLink(q, id);
   expect(asked()).toBe(before);
+});
+
+it("works out earlier months once, when it syncs", async () => {
+  const [chk] = shared;
+  shared = [{ ...chk, balances: { current: 1000 } }];
+  feed = [
+    { id: "a", date: "2026-10-15", amount: 40, name: "Harbor Books" },
+    { id: "b", date: "2026-12-20", amount: -300, name: "Sample Payroll" },
+    { id: "c", date: "2026-12-27", amount: 9, name: "Cafe", pending: true },
+  ];
+  await banks.saveKeys(q, keys);
+  const id = await banks.finishLink(q, "public-1", "Sample Bank");
+  const [a] = await db.select().from(t.bankAccounts);
+  await banks.chooseAccounts(q, id, [
+    { id: a.id, include: true, since: "2026-10-01" },
+  ]);
+  await banks.syncLink(q, id);
+  const saved = async () =>
+    (await db.select().from(t.balances).orderBy(t.balances.day)).map((b) => [
+      b.day,
+      b.cents,
+      b.estimated,
+    ]);
+  const today = ["2026-12-28", 100000, false];
+  expect(await saved()).toEqual([
+    ["2026-10-01", 74000, true],
+    ["2026-11-01", 70000, true],
+    ["2026-12-01", 70000, true],
+    today,
+  ]);
+
+  // Older transactions still arrive in the first week.
+  feed.push({ id: "d", date: "2026-10-20", amount: 10, name: "Late" });
+  await banks.syncLink(q, id);
+  expect((await saved())[0]).toEqual(["2026-10-01", 75000, true]);
+
+  // After that, what was saved stays.
+  const before = await saved();
+  vi.setSystemTime(new Date("2027-01-10T18:00:00Z"));
+  feed.push({ id: "e", date: "2026-12-29", amount: 500, name: "Later" });
+  await banks.syncLink(q, id);
+  expect(await saved()).toEqual([...before, ["2027-01-10", 100000, false]]);
 });

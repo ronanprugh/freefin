@@ -9,9 +9,12 @@ import type { Point } from "@/lib/net-worth";
 export function BalanceChart({
   points,
   label,
+  investments = false,
 }: {
   points: Point[];
   label: string;
+  /** Whether any of it is invested. */
+  investments?: boolean;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   if (points.length < 2) return null;
@@ -24,6 +27,14 @@ export function BalanceChart({
   const y = (p: Point) =>
     high === low ? 50 : 100 - ((p.cents - low) / (high - low)) * 100;
   const shown = points[picked ?? last];
+  // Dashed up to the first balance that the bank reported.
+  const firstReal = Math.max(
+    0,
+    points.findIndex((p) => !p.estimated),
+  );
+  const line = (list: Point[]) => list.map((p) => `${x(p)},${y(p)}`).join(" ");
+  const about = (p: Point) =>
+    `${formatDate(p.day)}: ${p.estimated ? "about " : ""}${formatCents(p.cents)}`;
   const change = points[last].cents - points[0].cents;
   const pick = (i: number) => setPicked(Math.min(last, Math.max(0, i)));
 
@@ -31,8 +42,8 @@ export function BalanceChart({
     <figure>
       <figcaption className="mb-3 text-sm font-semibold tabular-nums">
         {picked === null
-          ? `${change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${formatWhole(Math.abs(change))}`} since ${formatDate(points[0].day)}`
-          : `${formatDate(shown.day)}: ${formatCents(shown.cents)}`}
+          ? `${change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${points[0].estimated ? "about " : ""}${formatWhole(Math.abs(change))}`} since ${formatDate(points[0].day)}`
+          : about(shown)}
       </figcaption>
       <div
         className="relative h-20 touch-pan-y sm:h-28"
@@ -42,7 +53,7 @@ export function BalanceChart({
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={picked ?? last}
-        aria-valuetext={`${formatDate(shown.day)}: ${formatCents(shown.cents)}`}
+        aria-valuetext={about(shown)}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           const at = ((e.clientX - box.left) / box.width) * 100;
@@ -71,8 +82,14 @@ export function BalanceChart({
           aria-hidden
         >
           <polyline
-            points={points.map((p) => `${x(p)},${y(p)}`).join(" ")}
+            points={line(points.slice(firstReal))}
             strokeWidth="3"
+            vectorEffect="non-scaling-stroke"
+          />
+          <polyline
+            points={line(points.slice(0, firstReal + 1))}
+            strokeWidth="3"
+            strokeDasharray="6 5"
             vectorEffect="non-scaling-stroke"
           />
           {picked !== null && (
@@ -100,6 +117,14 @@ export function BalanceChart({
         )}
         <span>{formatDay(points[last].day)}</span>
       </div>
+      {firstReal > 0 && (
+        <p className="mt-2 max-w-prose text-xs">
+          The dashed part is worked out from your transactions
+          {investments &&
+            ". For investments it follows money moved in and out, not market prices"}
+          .
+        </p>
+      )}
     </figure>
   );
 }

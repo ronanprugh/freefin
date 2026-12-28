@@ -96,7 +96,11 @@ export default async function InvestmentsPage({
             <p className="mt-1 mb-4 text-4xl font-bold tracking-tight tabular-nums">
               {formatWhole(value)}
             </p>
-            <BalanceChart points={history} label="Investment value" />
+            <BalanceChart
+              points={history}
+              label="Investment value"
+              investments
+            />
           </section>
         )}
 

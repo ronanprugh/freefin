@@ -1,0 +1,1 @@
+ALTER TABLE "balances" ADD COLUMN "estimated" boolean DEFAULT false NOT NULL;

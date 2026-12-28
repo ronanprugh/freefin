@@ -92,6 +92,13 @@
       "when": 1798498523069,
       "tag": "0012_bank_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798498913487,
+      "tag": "0013_estimated_balances",
+      "breakpoints": true
     }
   ]
 }
