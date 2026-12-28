@@ -24,6 +24,7 @@ import {
   undoLog,
   users,
 } from "@/db/schema";
+import { builtInLogo } from "@/lib/bank-logos";
 import { addMonths, daysInMonth, isMonth } from "@/lib/dates";
 import { incomeFor } from "@/lib/income";
 import { investmentYear } from "@/lib/investments";
@@ -93,10 +94,15 @@ const shown = sql<string>`coalesce(${accounts.nickname}, ${accounts.name})`;
 
 export async function loadAccounts() {
   const q = await requireUser();
-  const logos = await q.db
-    .select({ id: bankLinks.id, bank: bankLinks.name })
+  const links = await q.db
+    .select({
+      id: bankLinks.id,
+      bank: bankLinks.name,
+      saved: isNotNull(bankLinks.logo),
+    })
     .from(bankLinks)
-    .where(mine(q, bankLinks, isNotNull(bankLinks.logo)));
+    .where(mine(q, bankLinks));
+  const logos = links.filter((l) => l.saved || builtInLogo(l.bank));
   const list = await q.db
     .select({
       id: accounts.id,
@@ -119,13 +125,13 @@ export async function loadAccounts() {
   }));
 }
 
-export async function loadLogo(linkId: string): Promise<string | null> {
+export async function loadLogo(linkId: string) {
   const q = await requireUser();
   const [link] = await q.db
-    .select({ logo: bankLinks.logo })
+    .select({ name: bankLinks.name, logo: bankLinks.logo })
     .from(bankLinks)
     .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
-  return link?.logo ?? null;
+  return link ?? null;
 }
 
 export type AccountBalance = Awaited<ReturnType<typeof loadAccounts>>[number] &

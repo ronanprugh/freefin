@@ -20,6 +20,7 @@ import {
   transactions,
   undoLog,
 } from "@/db/schema";
+import { builtInLogo } from "@/lib/bank-logos";
 import { addDays } from "@/lib/dates";
 import { fromInvestment, fromTransaction } from "@/lib/import/plaid";
 import { monthsBefore } from "@/lib/net-worth";
@@ -732,7 +733,7 @@ export async function loadBanks(q: Scope): Promise<BanksView> {
     links: links.map((l) => ({
       id: l.id,
       name: l.name,
-      hasLogo: l.logo !== null,
+      hasLogo: Boolean(l.logo ?? builtInLogo(l.name)),
       problem: l.problem && PROBLEMS[l.problem],
       needsSignIn: l.problem === "sign-in",
       synced: l.syncedAt && when.format(l.syncedAt),

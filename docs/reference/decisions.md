@@ -93,7 +93,8 @@ Past prices aren't known, so investments only follow money moved in and out, and
 graph shows this part dashed.
 
 **Bank logos come from Plaid, and are stored.** The lookups are free. Loading them from
-another site would tell it who banks where. Banks without one show their name.
+another site would tell it who banks where. `lib/bank-logos.ts` covers
+banks that Plaid has none for, and any others show their name.
 
 **A nickname is kept beside the original name.** Uploads look for the name in the
 file, so replacing it would create a second account next time.
