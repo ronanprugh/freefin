@@ -3,7 +3,7 @@ import Link from "next/link";
 import { TxnList } from "@/components/txn-list";
 import { addMonths, formatMonth, isMonth } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { requireOwner } from "@/lib/server/auth";
+import { requireUser } from "@/lib/server/auth";
 import {
   currentDay,
   loadAccounts,
@@ -19,7 +19,7 @@ export default async function TransactionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireOwner();
+  await requireUser();
   const raw = await searchParams;
   const get = (k: string) => {
     const v = raw[k];

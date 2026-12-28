@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ReviewCard } from "@/components/review-card";
-import { requireOwner } from "@/lib/server/auth";
+import { requireUser } from "@/lib/server/auth";
 import { loadCategories, loadTxns } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Review" };
@@ -25,7 +25,7 @@ const GROUPS = [
 ] as const;
 
 export default async function ReviewPage() {
-  await requireOwner();
+  await requireUser();
   const [txns, categories] = await Promise.all([
     loadTxns({ review: true }),
     loadCategories(),

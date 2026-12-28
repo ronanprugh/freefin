@@ -1,14 +1,18 @@
 import {
   boolean,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import type {
   CategoryKind,
   CategorySource,
@@ -24,47 +28,88 @@ const createdAt = timestamp("created_at", { withTimezone: true })
   .notNull()
   .defaultNow();
 
+export const users = pgTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    /** Null until one is chosen. */
+    username: text("username"),
+    /** Null until a password is chosen in the app. */
+    passwordHash: text("password_hash"),
+    /** Fingerprint of the APP_PASSWORD_HASH this password took over from. */
+    replaces: text("replaces"),
+    createdAt,
+  },
+  (t) => [uniqueIndex("users_username_idx").on(sql`lower(${t.username})`)],
+);
+
+/**
+ * On every table that holds someone's data. Links between those tables include
+ * it too, so the database refuses to connect two users' rows.
+ */
+const userId = () =>
+  text("user_id")
+    .notNull()
+    .references(() => users.id);
+
 export const accounts = pgTable(
   "accounts",
   {
     id: text("id").primaryKey(),
+    userId: userId(),
     name: text("name").notNull(),
     createdAt,
   },
-  (t) => [uniqueIndex("accounts_name_idx").on(t.name)],
+  (t) => [
+    unique("accounts_user_id_key").on(t.userId, t.id),
+    uniqueIndex("accounts_name_idx").on(t.userId, t.name),
+  ],
 );
 
 export const categories = pgTable(
   "categories",
   {
-    id: text("id").primaryKey(),
+    /** Starter categories have the same id for everyone. */
+    id: text("id").notNull(),
+    userId: userId(),
     name: text("name").notNull(),
     kind: text("kind").$type<CategoryKind>().notNull(),
     sort: integer("sort").notNull().default(100),
     /** System categories can be renamed but not merged away. */
     system: boolean("system").notNull().default(false),
   },
-  (t) => [uniqueIndex("categories_name_idx").on(t.name)],
+  (t) => [
+    primaryKey({ name: "categories_user_id_pk", columns: [t.userId, t.id] }),
+    uniqueIndex("categories_name_idx").on(t.userId, t.name),
+  ],
 );
 
-export const rules = pgTable("rules", {
-  id: text("id").primaryKey(),
-  priority: integer("priority").notNull(),
-  enabled: boolean("enabled").notNull().default(true),
-  conditions: jsonb("conditions").$type<RuleConditions>().notNull(),
-  categoryId: text("category_id")
-    .notNull()
-    .references(() => categories.id),
-  createdAt,
-});
+export const rules = pgTable(
+  "rules",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    priority: integer("priority").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    conditions: jsonb("conditions").$type<RuleConditions>().notNull(),
+    categoryId: text("category_id").notNull(),
+    createdAt,
+  },
+  (t) => [
+    foreignKey({
+      name: "rules_category_fk",
+      columns: [t.userId, t.categoryId],
+      foreignColumns: [categories.userId, categories.id],
+    }),
+  ],
+);
 
 export const transactions = pgTable(
   "transactions",
   {
     id: text("id").primaryKey(),
-    accountId: text("account_id")
-      .notNull()
-      .references(() => accounts.id),
+    userId: userId(),
+    accountId: text("account_id").notNull(),
     externalId: text("external_id"),
     date: date("date", { mode: "string" }).notNull(),
     /** Signed cents. Negative is money out. */
@@ -76,9 +121,7 @@ export const transactions = pgTable(
     bankCategory: text("bank_category"),
     status: text("status").$type<TxnStatus>().notNull().default("posted"),
 
-    categoryId: text("category_id")
-      .notNull()
-      .references(() => categories.id),
+    categoryId: text("category_id").notNull(),
     categorySource: text("category_source").$type<CategorySource>().notNull(),
     ruleId: text("rule_id"),
     reviewReason: text("review_reason").$type<ReviewReason>(),
@@ -88,10 +131,21 @@ export const transactions = pgTable(
     createdAt,
   },
   (t) => [
-    uniqueIndex("transactions_external_idx").on(t.externalId),
-    index("transactions_date_idx").on(t.date),
+    unique("transactions_user_id_key").on(t.userId, t.id),
+    foreignKey({
+      name: "transactions_account_fk",
+      columns: [t.userId, t.accountId],
+      foreignColumns: [accounts.userId, accounts.id],
+    }),
+    foreignKey({
+      name: "transactions_category_fk",
+      columns: [t.userId, t.categoryId],
+      foreignColumns: [categories.userId, categories.id],
+    }),
+    uniqueIndex("transactions_external_idx").on(t.userId, t.externalId),
+    index("transactions_date_idx").on(t.userId, t.date),
     index("transactions_account_idx").on(t.accountId, t.date),
-    index("transactions_merchant_idx").on(t.merchantKey),
+    index("transactions_merchant_idx").on(t.userId, t.merchantKey),
   ],
 );
 
@@ -99,31 +153,61 @@ export const splits = pgTable(
   "splits",
   {
     id: text("id").primaryKey(),
-    transactionId: text("transaction_id")
-      .notNull()
-      .references(() => transactions.id, { onDelete: "cascade" }),
-    categoryId: text("category_id")
-      .notNull()
-      .references(() => categories.id),
+    userId: userId(),
+    transactionId: text("transaction_id").notNull(),
+    categoryId: text("category_id").notNull(),
     amountCents: integer("amount_cents").notNull(),
   },
-  (t) => [index("splits_transaction_idx").on(t.transactionId)],
+  (t) => [
+    foreignKey({
+      name: "splits_transaction_fk",
+      columns: [t.userId, t.transactionId],
+      foreignColumns: [transactions.userId, transactions.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "splits_category_fk",
+      columns: [t.userId, t.categoryId],
+      foreignColumns: [categories.userId, categories.id],
+    }),
+    index("splits_transaction_idx").on(t.transactionId),
+  ],
 );
 
-/** Owner's display name for a merchant, applied to past and future rows. */
-export const merchantNames = pgTable("merchant_names", {
-  merchantKey: text("merchant_key").primaryKey(),
-  name: text("name").notNull(),
-});
+/** A user's own name for a merchant, applied to past and future rows. */
+export const merchantNames = pgTable(
+  "merchant_names",
+  {
+    userId: userId(),
+    merchantKey: text("merchant_key").notNull(),
+    name: text("name").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "merchant_names_user_id_pk",
+      columns: [t.userId, t.merchantKey],
+    }),
+  ],
+);
 
 /** Remembered column match, keyed by the file's header row. */
-export const csvProfiles = pgTable("csv_profiles", {
-  signature: text("signature").primaryKey(),
-  mapping: jsonb("mapping").$type<ColumnMapping>().notNull(),
-});
+export const csvProfiles = pgTable(
+  "csv_profiles",
+  {
+    userId: userId(),
+    signature: text("signature").notNull(),
+    mapping: jsonb("mapping").$type<ColumnMapping>().notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "csv_profiles_user_id_pk",
+      columns: [t.userId, t.signature],
+    }),
+  ],
+);
 
 export const uploads = pgTable("uploads", {
   id: text("id").primaryKey(),
+  userId: userId(),
   fileName: text("file_name").notNull(),
   added: integer("added").notNull(),
   changed: integer("changed").notNull(),
@@ -134,6 +218,7 @@ export const uploads = pgTable("uploads", {
 
 export const undoLog = pgTable("undo_log", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  userId: userId(),
   label: text("label").notNull(),
   payload: jsonb("payload").$type<UndoPayload>().notNull(),
   createdAt,
@@ -142,20 +227,10 @@ export const undoLog = pgTable("undo_log", {
 export const sessions = pgTable("sessions", {
   /** SHA-256 of the cookie token. The token itself is never stored. */
   tokenHash: text("token_hash").primaryKey(),
+  userId: userId(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   /** Which password it was opened with. A new password ends it. */
   passwordVersion: text("password_version").notNull().default(""),
-});
-
-/** The password chosen in the app. At most one row. */
-export const ownerPassword = pgTable("owner_password", {
-  id: text("id").primaryKey(),
-  hash: text("hash").notNull(),
-  /** Fingerprint of the APP_PASSWORD_HASH this took over from. */
-  replaces: text("replaces").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
 });
 
 export const loginFailures = pgTable(

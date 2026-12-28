@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signOutAction } from "@/app/actions";
 import { CategoryManager, DeleteEverything } from "@/components/settings";
-import { requireOwner, signInSkipped } from "@/lib/server/auth";
+import { requireUser, signInSkipped } from "@/lib/server/auth";
 import { countByCategory, loadCategories } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  await requireOwner();
+  await requireUser();
   const [categories, counts] = await Promise.all([
     loadCategories(),
     countByCategory(),
@@ -41,10 +41,10 @@ export default async function SettingsPage() {
         </p>
       ) : (
         <section>
-          <h2>Password</h2>
+          <h2>Sign-in</h2>
           <div className="mt-3 flex flex-wrap gap-3">
             <Link className="button-quiet" href="/password">
-              Change password
+              Change username or password
             </Link>
             <form action={signOutAction}>
               <button className="button-quiet">Sign out</button>

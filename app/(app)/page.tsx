@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LineChart } from "@/components/line-chart";
 import { addMonths, formatMonth, formatMonthShort, isMonth } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
-import { requireOwner } from "@/lib/server/auth";
+import { requireUser } from "@/lib/server/auth";
 import {
   currentDay,
   latestMonth,
@@ -16,7 +16,7 @@ export default async function SpendingPage({
 }: {
   searchParams: Promise<{ month?: string }>;
 }) {
-  await requireOwner();
+  await requireUser();
   const { month: asked } = await searchParams;
   const newest = await latestMonth();
   if (!newest)

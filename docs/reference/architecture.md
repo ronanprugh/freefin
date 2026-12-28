@@ -39,3 +39,10 @@ transaction looked like before.
 
 `undo_log` is a stack of earlier states. Uploads, category merges and edits to
 existing rules clear it, because older steps would no longer fit.
+
+## Whose data
+
+`requireUser()` returns a `Scope`: the database and the signed-in user's id.
+Server functions take a `Scope`, never a bare connection, and filter with
+`mine(scope, table, ...)`. `separation.test.ts` runs every change as one user
+against another's ids and checks that nothing moved.

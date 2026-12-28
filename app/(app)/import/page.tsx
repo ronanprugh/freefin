@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { ImportForm } from "@/components/import-form";
-import { requireOwner } from "@/lib/server/auth";
+import { requireUser } from "@/lib/server/auth";
 import { loadAccounts } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Upload" };
 
 export default async function ImportPage() {
-  await requireOwner();
+  await requireUser();
   const accounts = await loadAccounts();
   return (
     <div className="page">

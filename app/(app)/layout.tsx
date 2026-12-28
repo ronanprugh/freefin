@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Nav } from "@/components/nav";
 import { ToastProvider } from "@/components/toast";
-import { requireOwner } from "@/lib/server/auth";
+import { requireUser } from "@/lib/server/auth";
 import { loadShell } from "@/lib/server/queries";
 
 export default async function AppLayout({
@@ -10,7 +10,7 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   await connection();
-  await requireOwner();
+  await requireUser();
   const { review, undo } = await loadShell();
   return (
     <ToastProvider>

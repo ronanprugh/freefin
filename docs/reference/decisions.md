@@ -13,10 +13,17 @@ correction or hides a purchase.
 **Missing is flagged, not deleted.** A short or filtered export would otherwise
 erase history.
 
-**One password, no accounts.** There is one user. `APP_PASSWORD_HASH` sets the
-first password, and one chosen in the app replaces it. Setting a new
-`APP_PASSWORD_HASH` takes over again, so recovery needs access to the hosting
-account rather than an email address.
+**Everything belongs to a user.** Every table of personal data has a `user_id`.
+Links between those tables include it, so the database itself refuses to connect
+two users' rows. Categories are per user, and starter ones share the same ids.
+
+**No sign-up page.** The migrations create one user, `owner`. Adding others needs
+a way to create them with their starter categories, which isn't built.
+
+**Recovery goes through the hosting account.** `APP_PASSWORD_HASH` sets the
+owner's first password, and details chosen in the app replace it. Setting a new
+value takes over again and clears the username, so no email service is needed. It
+never applies to another user.
 
 **Temporary passwords open nothing but the change page.** The site and its code
 are public, so a short or shared password must never reach transactions.

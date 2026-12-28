@@ -11,6 +11,8 @@ Next.js 16 differs from older versions. Read the relevant guide in
   touch the database or Next.js.
 - **Every page, action and route** checks the session first. Actions go through
   `run()` in `app/actions.ts`.
+- **Every query** on someone's data uses `mine()` from `lib/server/scope.ts`, and
+  every new table of it gets a `user_id`. Extend `separation.test.ts` too.
 - **Personal payments:** nothing automatic may answer for the owner. Keep that
   check ahead of rules in `classify()`.
 - **Migrations:** change `db/schema`, then `pnpm db:generate`. Don't edit a

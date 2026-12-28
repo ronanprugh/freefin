@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { RuleList } from "@/components/rule-list";
-import { requireOwner } from "@/lib/server/auth";
+import { requireUser } from "@/lib/server/auth";
 import { loadAccounts, loadCategories, loadRules } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Rules" };
 
 export default async function RulesPage() {
-  await requireOwner();
+  await requireUser();
   const [rules, categories, accounts] = await Promise.all([
     loadRules(),
     loadCategories(),

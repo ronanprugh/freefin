@@ -1,7 +1,6 @@
 import "server-only";
 import { and, count, desc, eq, gte, isNotNull, lt } from "drizzle-orm";
 import { cache } from "react";
-import { getDb } from "@/db";
 import {
   accounts,
   categories,
@@ -12,6 +11,8 @@ import {
   undoLog,
 } from "@/db/schema";
 import { addMonths, daysInMonth, today } from "@/lib/dates";
+import { requireUser } from "@/lib/server/auth";
+import { mine } from "@/lib/server/scope";
 import { flows, summarize } from "@/lib/spending";
 import type {
   CategoryKind,
@@ -49,8 +50,8 @@ export interface TxnView {
 export const currentDay = () => today(process.env.APP_TIMEZONE || undefined);
 
 export const loadCategories = cache(async (): Promise<CategoryView[]> => {
-  const db = await getDb();
-  return db
+  const q = await requireUser();
+  return q.db
     .select({
       id: categories.id,
       name: categories.name,
@@ -58,26 +59,29 @@ export const loadCategories = cache(async (): Promise<CategoryView[]> => {
       system: categories.system,
     })
     .from(categories)
+    .where(mine(q, categories))
     .orderBy(categories.sort, categories.name);
 });
 
 export async function loadAccounts() {
-  const db = await getDb();
-  return db
+  const q = await requireUser();
+  return q.db
     .select({ id: accounts.id, name: accounts.name })
     .from(accounts)
+    .where(mine(q, accounts))
     .orderBy(accounts.name);
 }
 
 export async function loadShell() {
-  const db = await getDb();
-  const [review] = await db
+  const q = await requireUser();
+  const [review] = await q.db
     .select({ n: count() })
     .from(transactions)
-    .where(isNotNull(transactions.reviewReason));
-  const [undo] = await db
+    .where(mine(q, transactions, isNotNull(transactions.reviewReason)));
+  const [undo] = await q.db
     .select({ label: undoLog.label })
     .from(undoLog)
+    .where(mine(q, undoLog))
     .orderBy(desc(undoLog.id))
     .limit(1);
   return { review: review.n, undo: undo?.label ?? null };
@@ -86,8 +90,8 @@ export async function loadShell() {
 export async function loadTxns(
   filter: { from?: string; before?: string; review?: boolean } = {},
 ): Promise<TxnView[]> {
-  const db = await getDb();
-  const rows = await db
+  const q = await requireUser();
+  const rows = await q.db
     .select({
       t: transactions,
       account: accounts.name,
@@ -97,10 +101,15 @@ export async function loadTxns(
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
     .leftJoin(
       merchantNames,
-      eq(merchantNames.merchantKey, transactions.merchantKey),
+      and(
+        eq(merchantNames.userId, transactions.userId),
+        eq(merchantNames.merchantKey, transactions.merchantKey),
+      ),
     )
     .where(
-      and(
+      mine(
+        q,
+        transactions,
         filter.from ? gte(transactions.date, filter.from) : undefined,
         filter.before ? lt(transactions.date, filter.before) : undefined,
         filter.review ? isNotNull(transactions.reviewReason) : undefined,
@@ -108,12 +117,14 @@ export async function loadTxns(
     )
     .orderBy(desc(transactions.date), transactions.id);
   const parts = rows.length
-    ? await db
+    ? await q.db
         .select({ s: splits })
         .from(splits)
         .innerJoin(transactions, eq(transactions.id, splits.transactionId))
         .where(
-          and(
+          mine(
+            q,
+            splits,
             filter.from ? gte(transactions.date, filter.from) : undefined,
             filter.before ? lt(transactions.date, filter.before) : undefined,
           ),
@@ -165,8 +176,8 @@ export async function loadSpending(month: string) {
 }
 
 export async function loadRules() {
-  const db = await getDb();
-  return db
+  const q = await requireUser();
+  return q.db
     .select({
       id: rules.id,
       enabled: rules.enabled,
@@ -174,23 +185,26 @@ export async function loadRules() {
       categoryId: rules.categoryId,
     })
     .from(rules)
+    .where(mine(q, rules))
     .orderBy(rules.priority);
 }
 
 export async function countByCategory() {
-  const db = await getDb();
-  const rows = await db
+  const q = await requireUser();
+  const rows = await q.db
     .select({ id: transactions.categoryId, n: count() })
     .from(transactions)
+    .where(mine(q, transactions))
     .groupBy(transactions.categoryId);
   return new Map(rows.map((r) => [r.id, r.n]));
 }
 
 export async function latestMonth(): Promise<string | null> {
-  const db = await getDb();
-  const [row] = await db
+  const q = await requireUser();
+  const [row] = await q.db
     .select({ date: transactions.date })
     .from(transactions)
+    .where(mine(q, transactions))
     .orderBy(desc(transactions.date))
     .limit(1);
   return row?.date.slice(0, 7) ?? null;

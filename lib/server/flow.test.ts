@@ -5,7 +5,9 @@ import { openEmbedded, type DB } from "@/db";
 import { rules, splits, transactions } from "@/db/schema";
 import { guessMapping, readCsv, toRows } from "@/lib/import/csv";
 import type { IncomingRow } from "@/lib/types";
+import { OWNER_ID } from "./credentials";
 import { commitImport, previewImport, StalePreviewError } from "./imports";
+import type { Scope } from "./scope";
 import * as store from "./transactions";
 
 const sample = (name: string) => {
@@ -18,9 +20,10 @@ const first = sample("1-first-upload");
 const later = sample("2-later-upload");
 
 let db: DB;
+let q: Scope;
 const upload = async (rows: IncomingRow[], over = {}) => {
-  const { digest } = await previewImport(db, rows);
-  return commitImport(db, {
+  const { digest } = await previewImport(q, rows);
+  return commitImport(q, {
     fileName: "x.csv",
     rows,
     digest,
@@ -37,6 +40,7 @@ const latest = async (label: string) => (await find(label))[0];
 
 beforeEach(async () => {
   db = await openEmbedded();
+  q = { db, userId: OWNER_ID };
   await upload(first);
 }, 30_000);
 
@@ -53,13 +57,13 @@ it("keeps corrections, resets changed ones, and flags missing ones", async () =>
   const basket = await latest("Green Basket Market");
   const parcel = await latest("Parcel Supply");
   const books = await latest("Harbor Books");
-  await store.saveSplits(db, basket.id, [
+  await store.saveSplits(q, basket.id, [
     { categoryId: "groceries", amountCents: basket.amountCents + 500 },
     { categoryId: "gifts", amountCents: -500 },
   ]);
-  await store.setCategory(db, [parcel.id], "gifts");
-  await store.setCategory(db, [books.id], "entertainment");
-  await store.saveNote(db, parcel.id, "for the office");
+  await store.setCategory(q, [parcel.id], "gifts");
+  await store.setCategory(q, [books.id], "entertainment");
+  await store.saveNote(q, parcel.id, "for the office");
 
   expect(await upload(later)).toMatchObject({
     added: 2,
@@ -85,7 +89,7 @@ it("keeps corrections, resets changed ones, and flags missing ones", async () =>
     reviewReason: "missing",
   });
 
-  await store.restorePrevious(db, reset.id);
+  await store.restorePrevious(q, reset.id);
   expect(await latest("Parcel Supply")).toMatchObject({
     categoryId: "gifts",
     reviewReason: null,
@@ -101,10 +105,10 @@ it("keeps corrections, resets changed ones, and flags missing ones", async () =>
 });
 
 it("rejects a commit when something changed after the preview", async () => {
-  const { digest } = await previewImport(db, later);
+  const { digest } = await previewImport(q, later);
   await upload(later);
   await expect(
-    commitImport(db, {
+    commitImport(q, {
       fileName: "x",
       rows: later,
       digest,
@@ -115,7 +119,7 @@ it("rejects a commit when something changed after the preview", async () => {
 });
 
 it("prompts for every personal payment, whatever the rules and bulk edits", async () => {
-  await store.saveRule(db, {
+  await store.saveRule(q, {
     conditions: { text: "venmo" },
     categoryId: "dining",
   });
@@ -124,14 +128,15 @@ it("prompts for every personal payment, whatever the rules and bulk edits", asyn
   expect(venmo.every((t) => t.reviewReason === "personal_payment")).toBe(true);
   expect(
     await store.setCategory(
-      db,
+      q,
       venmo.map((t) => t.id),
       "dining",
     ),
   ).toEqual({ updated: 0, skipped: 6 });
-  expect(await store.setCategoryForMerchant(db, venmo[0].id, "dining")).toEqual(
-    { updated: 1, skipped: 5 },
-  );
+  expect(await store.setCategoryForMerchant(q, venmo[0].id, "dining")).toEqual({
+    updated: 1,
+    skipped: 5,
+  });
   await upload(later);
   const after = await find("Venmo");
   expect(after[0]).toMatchObject({
@@ -143,8 +148,8 @@ it("prompts for every personal payment, whatever the rules and bulk edits", asyn
 
 it("applies a rule to past and future rows, but not manual choices", async () => {
   const [one, two] = await find("Corner Coffee");
-  await store.setCategory(db, [one.id], "gifts");
-  await store.saveRule(db, {
+  await store.setCategory(q, [one.id], "gifts");
+  await store.saveRule(q, {
     conditions: { merchantKey: two.merchantKey },
     categoryId: "shopping",
   });
@@ -159,7 +164,7 @@ it("applies a rule to past and future rows, but not manual choices", async () =>
     categoryId: "shopping",
   });
   const [rule] = await db.select().from(rules);
-  await store.deleteRule(db, rule.id);
+  await store.deleteRule(q, rule.id);
   expect(await latest("Corner Coffee")).toMatchObject({
     categoryId: "dining",
     categorySource: "bank",
@@ -169,17 +174,17 @@ it("applies a rule to past and future rows, but not manual choices", async () =>
 it("undoes edits newest first", async () => {
   const before = await db.select().from(transactions).orderBy(transactions.id);
   const t = await latest("Parcel Supply");
-  await store.setCategoryForMerchant(db, t.id, "gifts");
-  await store.saveRule(db, {
+  await store.setCategoryForMerchant(q, t.id, "gifts");
+  await store.saveRule(q, {
     conditions: { text: "noodle" },
     categoryId: "travel",
   });
-  await store.renameMerchant(db, t.id, "Parcel");
-  expect(await store.undoLast(db)).toBe("Merchant name");
-  expect(await store.undoLast(db)).toBe("New rule");
+  await store.renameMerchant(q, t.id, "Parcel");
+  expect(await store.undoLast(q)).toBe("Merchant name");
+  expect(await store.undoLast(q)).toBe("New rule");
   expect(await db.select().from(rules)).toHaveLength(0);
-  expect(await store.undoLast(db)).toBe("Category change");
-  expect(await store.undoLast(db)).toBeNull();
+  expect(await store.undoLast(q)).toBe("Category change");
+  expect(await store.undoLast(q)).toBeNull();
   expect(await db.select().from(transactions).orderBy(transactions.id)).toEqual(
     before,
   );
@@ -188,7 +193,7 @@ it("undoes edits newest first", async () => {
 it("refuses a split that doesn't add up", async () => {
   const t = await latest("Parcel Supply");
   await expect(
-    store.saveSplits(db, t.id, [
+    store.saveSplits(q, t.id, [
       { categoryId: "gifts", amountCents: -1 },
       { categoryId: "other", amountCents: -2 },
     ]),
@@ -196,9 +201,9 @@ it("refuses a split that doesn't add up", async () => {
 });
 
 it("moves everything when merging a category", async () => {
-  await store.mergeCategory(db, "dining", "groceries");
+  await store.mergeCategory(q, "dining", "groceries");
   expect((await latest("Noodle House")).categoryId).toBe("groceries");
   await expect(
-    store.mergeCategory(db, "uncategorized", "other"),
+    store.mergeCategory(q, "uncategorized", "other"),
   ).rejects.toThrow();
 });

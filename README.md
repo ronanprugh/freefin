@@ -1,6 +1,6 @@
 # Spend Sorter
 
-A private budgeting app for one person. Upload bank CSVs, correct a category
+A private budgeting app. Upload bank CSVs, correct a category
 once, and it stays corrected.
 
 - **Re-upload freely.** Unchanged transactions keep their categories, splits and
@@ -32,8 +32,8 @@ categories, then upload `samples/2-later-upload.csv`. The samples are made up.
 3. Create the tables: `vercel env run -e production -- pnpm db:migrate`.
 4. Choose your password: `pnpm password:set`. This also redeploys.
 
-The app won't let anyone in until step 4 is done. After that, change the password
-under Settings. If you forget it, run step 4 again. `pnpm password:temporary`
+The app won't let anyone in until step 4 is done. After that, change your
+username or password under Settings. If you forget either, run step 4 again. `pnpm password:temporary`
 sets a short password that only opens the change-password page. Run step 3 again whenever `db/migrations` changes. Set
 `APP_TIMEZONE` if you're not on US Central time.
 

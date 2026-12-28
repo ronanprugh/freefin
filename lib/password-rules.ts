@@ -1,5 +1,10 @@
 export const MIN_PASSWORD = 12;
 
+export const usernameProblem = (username: string): string | null =>
+  /^[\w.@+-]{3,60}$/.test(username)
+    ? null
+    : "Use 3 to 60 letters, numbers or . _ - @ + for the username.";
+
 /** What's wrong with a new password, or null. */
 export function passwordProblem(next: string, again: string): string | null {
   if (next.length < MIN_PASSWORD)

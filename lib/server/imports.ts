@@ -1,7 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
-import type { DB } from "@/db";
 import { accounts, splits, transactions, undoLog, uploads } from "@/db/schema";
 import { classify } from "@/lib/classify";
 import {
@@ -12,14 +11,16 @@ import {
   type ExistingTxn,
   type ImportPlan,
 } from "@/lib/import/plan";
+import { inTransaction, mine, type Scope } from "@/lib/server/scope";
 import { loadContext, openQuestion } from "@/lib/server/transactions";
 import type { IncomingRow } from "@/lib/types";
 
-async function loadExisting(db: DB, lock = false): Promise<ExistingTxn[]> {
-  const query = db
+async function loadExisting(q: Scope, lock = false): Promise<ExistingTxn[]> {
+  const query = q.db
     .select({ t: transactions, account: accounts.name })
     .from(transactions)
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .where(mine(q, transactions))
     .orderBy(transactions.id);
   const rows = await (lock ? query.for("update", { of: transactions }) : query);
   return rows.map(({ t, account }) => ({
@@ -56,10 +57,10 @@ export interface ImportPreview {
 }
 
 export async function previewImport(
-  db: DB,
+  q: Scope,
   rows: IncomingRow[],
 ): Promise<ImportPreview> {
-  const existing = await loadExisting(db);
+  const existing = await loadExisting(q);
   const plan = planImport(existing, rows);
   const byId = new Map(existing.map((t) => [t.id, t]));
   const describe = (id: string) => {
@@ -86,7 +87,7 @@ export async function previewImport(
 export class StalePreviewError extends Error {}
 
 export async function commitImport(
-  db: DB,
+  q: Scope,
   input: {
     fileName: string;
     rows: IncomingRow[];
@@ -98,9 +99,11 @@ export async function commitImport(
   },
 ) {
   const { rows } = input;
-  return db.transaction(async (tx) => {
+  return inTransaction(q, async (tx) => {
     // One upload at a time, so two tabs can't add the same rows twice.
-    await tx.execute(sql`select pg_advisory_xact_lock(7201)`);
+    await tx.db.execute(
+      sql`select pg_advisory_xact_lock(7201, hashtext(${tx.userId}))`,
+    );
     const existing = await loadExisting(tx, true);
     const first = planImport(existing, rows);
     if (digest(first) !== input.digest)
@@ -113,12 +116,20 @@ export async function commitImport(
 
     const names = [...new Set(rows.map((r) => r.account))];
     if (names.length)
-      await tx
+      await tx.db
         .insert(accounts)
-        .values(names.map((name) => ({ id: crypto.randomUUID(), name })))
+        .values(
+          names.map((name) => ({
+            id: crypto.randomUUID(),
+            userId: tx.userId,
+            name,
+          })),
+        )
         .onConflictDoNothing();
     const accountIds = new Map(
-      (await tx.select().from(accounts)).map((a) => [a.name, a.id]),
+      (await tx.db.select().from(accounts).where(mine(tx, accounts))).map(
+        (a) => [a.name, a.id],
+      ),
     );
     const { rules, categories } = await loadContext(tx);
 
@@ -137,10 +148,10 @@ export async function commitImport(
     const touched = [...plan.same, ...plan.changed].map((m) => m.id);
     const stored = new Map(
       (
-        await tx
+        await tx.db
           .select()
           .from(transactions)
-          .where(inArray(transactions.id, touched))
+          .where(mine(tx, transactions, inArray(transactions.id, touched)))
       ).map((t) => [t.id, t]),
     );
 
@@ -160,20 +171,24 @@ export async function commitImport(
       const sorted = guess ? classify(now, rules, categories) : {};
       const reviewReason =
         back || guess ? openQuestion({ ...t, ...sorted }) : t.reviewReason;
-      await tx
+      await tx.db
         .update(transactions)
         .set({ ...now, ...sorted, reviewReason })
-        .where(eq(transactions.id, m.id));
+        .where(mine(tx, transactions, eq(transactions.id, m.id)));
     }
 
     const oldSplits = plan.changed.length
-      ? await tx
+      ? await tx.db
           .select()
           .from(splits)
           .where(
-            inArray(
-              splits.transactionId,
-              plan.changed.map((m) => m.id),
+            mine(
+              tx,
+              splits,
+              inArray(
+                splits.transactionId,
+                plan.changed.map((m) => m.id),
+              ),
             ),
           )
       : [];
@@ -182,8 +197,10 @@ export async function commitImport(
       const now = facts(rows[m.row]);
       now.externalId ??= t.externalId;
       const sorted = classify(now, rules, categories);
-      await tx.delete(splits).where(eq(splits.transactionId, m.id));
-      await tx
+      await tx.db
+        .delete(splits)
+        .where(mine(tx, splits, eq(splits.transactionId, m.id)));
+      await tx.db
         .update(transactions)
         .set({
           ...now,
@@ -204,37 +221,39 @@ export async function commitImport(
               })),
           },
         })
-        .where(eq(transactions.id, m.id));
+        .where(mine(tx, transactions, eq(transactions.id, m.id)));
     }
 
     const added = plan.added.map((i) => {
       const f = facts(rows[i]);
       return {
         id: crypto.randomUUID(),
+        userId: tx.userId,
         ...f,
         ...classify(f, rules, categories),
       };
     });
     for (let i = 0; i < added.length; i += 500)
-      await tx.insert(transactions).values(added.slice(i, i + 500));
+      await tx.db.insert(transactions).values(added.slice(i, i + 500));
 
     const missing = input.flagMissing ? plan.missing : [];
     if (missing.length)
-      await tx
+      await tx.db
         .update(transactions)
         .set({ reviewReason: "missing" })
-        .where(inArray(transactions.id, missing));
+        .where(mine(tx, transactions, inArray(transactions.id, missing)));
 
     // Undoing past an upload could restore a state that no longer fits.
-    await tx.delete(undoLog);
+    await tx.db.delete(undoLog).where(mine(tx, undoLog));
     const result = {
       added: plan.added.length,
       changed: plan.changed.length,
       unchanged: plan.same.length,
       missing: missing.length,
     };
-    await tx.insert(uploads).values({
+    await tx.db.insert(uploads).values({
       id: crypto.randomUUID(),
+      userId: tx.userId,
       fileName: input.fileName,
       ...result,
     });

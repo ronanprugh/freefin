@@ -8,11 +8,15 @@ import { getDb, type DB } from "@/db";
 import { loginFailures, sessions } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
-  currentCredential,
-  saveChosenPassword,
+  credentialById,
+  credentialByUsername,
+  needsSetup,
+  OWNER_ID,
+  saveCredential,
   sha256,
   type Credential,
 } from "./credentials";
+import type { Scope } from "./scope";
 
 const production = process.env.NODE_ENV === "production";
 // The __Host- prefix makes browsers insist on HTTPS and this exact host.
@@ -21,49 +25,61 @@ const SESSION_DAYS = 30;
 const WINDOW_MS = 15 * 60_000;
 const MAX_PER_ADDRESS = 5;
 const MAX_TOTAL = 30;
+const WRONG = "That username or password isn't right.";
 
 /** Only on a developer's machine, and only until a password is set. */
 export const signInSkipped = () =>
   !production && !process.env.APP_PASSWORD_HASH;
 
-export type SignInState = "out" | "temporary" | "in";
+type SignedIn =
+  | { state: "out" }
+  /** Setup: only the page for choosing sign-in details is open. */
+  | { state: "setup" | "in"; credential: Credential };
 
-export const signInState = cache(async (): Promise<SignInState> => {
-  if (signInSkipped()) return "in";
+/** Who this request's session belongs to. */
+export const currentSession = cache(async (): Promise<SignedIn> => {
   const token = (await cookies()).get(COOKIE)?.value;
-  if (!token) return "out";
+  if (!token) return { state: "out" };
   const db = await getDb();
-  const credential = await currentCredential(db);
-  if (!credential) return "out";
-  const [row] = await db
-    .select({ hash: sessions.tokenHash })
+  const [session] = await db
+    .select()
     .from(sessions)
     .where(
       and(
         eq(sessions.tokenHash, sha256(token)),
-        eq(sessions.passwordVersion, credential.version),
         gt(sessions.expiresAt, new Date()),
       ),
     );
-  if (!row) return "out";
-  return credential.temporary ? "temporary" : "in";
+  if (!session) return { state: "out" };
+  const credential = await credentialById(db, session.userId);
+  if (credential?.version !== session.passwordVersion) return { state: "out" };
+  return { state: needsSetup(credential) ? "setup" : "in", credential };
 });
 
-/** False for a temporary password, which must not reach any data. */
-export const isSignedIn = async () => (await signInState()) === "in";
+/** False until setup is finished, so a temporary password reaches no data. */
+export const isSignedIn = async () =>
+  signInSkipped() || (await currentSession()).state === "in";
 
-/** Call first in every page, action and route that touches data. */
-export async function requireOwner(): Promise<void> {
-  const state = await signInState();
-  if (state === "out") redirect("/login");
-  if (state === "temporary") redirect("/password");
+/**
+ * Call first in every page, action and route that touches data, and use what it
+ * returns for every query.
+ */
+export async function requireUser(): Promise<Scope> {
+  if (signInSkipped()) return { db: await getDb(), userId: OWNER_ID };
+  const session = await currentSession();
+  if (session.state === "out") redirect("/login");
+  if (session.state === "setup") redirect("/password");
+  return { db: await getDb(), userId: session.credential.userId };
 }
+
+/** Checked when nobody has that username, so both answers take as long. */
+const nobody = hashPassword(randomBytes(16).toString("hex"));
 
 /** Checks a password under the attempt limits. Returns what went wrong. */
 async function checkPassword(
   db: DB,
   password: string,
-  credential: Credential,
+  credential: Credential | null,
 ): Promise<string | null> {
   const address =
     (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -76,27 +92,36 @@ async function checkPassword(
     .insert(loginFailures)
     .values({ address })
     .returning({ id: loginFailures.id });
-  const [mine] = await db
+  const [here] = await db
     .select({ n: count() })
     .from(loginFailures)
     .where(eq(loginFailures.address, address));
   const [all] = await db.select({ n: count() }).from(loginFailures);
-  if (mine.n > MAX_PER_ADDRESS || all.n > MAX_TOTAL)
+  if (here.n > MAX_PER_ADDRESS || all.n > MAX_TOTAL)
     return "Too many attempts. Wait 15 minutes, then try again.";
 
-  if (!(await verifyPassword(password, credential.hash)))
-    return "That password isn't right.";
+  const right = await verifyPassword(
+    password,
+    credential?.hash ?? (await nobody),
+  );
+  if (!credential || !right) return WRONG;
   await db.delete(loginFailures).where(eq(loginFailures.id, attempt.id));
   return null;
 }
 
-async function openSession(db: DB, passwordVersion: string): Promise<void> {
+async function openSession(
+  db: DB,
+  { userId, version }: Credential,
+): Promise<void> {
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await db
-    .insert(sessions)
-    .values({ tokenHash: sha256(token), expiresAt, passwordVersion });
+  await db.insert(sessions).values({
+    tokenHash: sha256(token),
+    userId,
+    expiresAt,
+    passwordVersion: version,
+  });
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     secure: production,
@@ -106,36 +131,47 @@ async function openSession(db: DB, passwordVersion: string): Promise<void> {
   });
 }
 
-export async function signIn(password: string): Promise<string | null> {
+export async function signIn(
+  username: string,
+  password: string,
+): Promise<string | null> {
   const db = await getDb();
-  const credential = await currentCredential(db);
-  if (!credential) return "No password is set up for this app yet.";
+  const credential = await credentialByUsername(db, username);
+  if (!credential && !(await credentialById(db, OWNER_ID)))
+    return "No password is set up for this app yet.";
   const problem = await checkPassword(db, password, credential);
-  if (problem) return problem;
-  await openSession(db, credential.version);
+  if (problem || !credential) return problem;
+  await openSession(db, credential);
   return null;
 }
 
-/** The current password is needed unless a temporary one was just used. */
-export async function changePassword(
+/**
+ * Saves the username, and the password unless `next` is empty. The current
+ * password is needed except during setup, right after signing in.
+ */
+export async function changeSignIn(
+  username: string,
   current: string,
   next: string,
 ): Promise<string | null> {
-  const state = await signInState();
-  if (signInSkipped() || state === "out") redirect("/login");
+  const session = await currentSession();
+  if (session.state === "out") redirect("/login");
   const db = await getDb();
-  const credential = await currentCredential(db);
-  if (!credential) redirect("/login");
-  if (!credential.temporary) {
+  const { credential } = session;
+  if (credential.temporary && !next) return "Choose a new password.";
+  if (session.state === "in") {
     const problem = await checkPassword(db, current, credential);
+    if (problem === WRONG) return "Your current password isn't right.";
     if (problem) return problem;
   }
-  if (await verifyPassword(next, credential.hash))
+  if (next && (await verifyPassword(next, credential.hash)))
     return "Choose a password you aren't already using.";
-  await saveChosenPassword(db, await hashPassword(next));
-  await db.delete(sessions);
-  const changed = await currentCredential(db);
-  if (changed) await openSession(db, changed.version);
+  const hash = next ? await hashPassword(next) : credential.hash;
+  if (!(await saveCredential(db, credential.userId, username, hash)))
+    return "That username is taken.";
+  await db.delete(sessions).where(eq(sessions.userId, credential.userId));
+  const changed = await credentialById(db, credential.userId);
+  if (changed) await openSession(db, changed);
   return null;
 }
 
