@@ -1,29 +1,30 @@
 @import "tailwindcss";
 
-/* Lime carries the month's figures; ink does the rest. Orange means "needs you".
+/* From the logo: gold, orange, red, teal and navy stripes on cream. Navy fills
+   buttons and teal marks charts and focus. Orange means "needs you".
    Red and green are only for a transaction's money out and in.
    Category colors are in lib/category-color.ts. */
 :root {
   color-scheme: light dark;
-  --ground: light-dark(#ffffff, #14160f);
-  --raised: light-dark(#f3f4ee, #20231a);
-  --line: light-dark(#dcdfd2, #373b2d);
-  --ink: light-dark(#171a10, #f1f3e8);
-  --soft: light-dark(#5a5f4e, #a9ae9b);
-  --band: light-dark(#d5f365, #2c3712);
-  --band-ink: light-dark(#171a10, #eaf8b4);
-  --band-soft: light-dark(#4a5522, #b4c47c);
-  --fill: light-dark(#171a10, #d5f365);
-  --on-fill: light-dark(#ffffff, #171a10);
-  --bar: light-dark(#6f8a14, #a5c238);
-  --ask: light-dark(#b8410b, #ff9a66);
-  --out: light-dark(#b3202c, #ff8d8d);
+  --ground: light-dark(#fffcf5, #101b23);
+  --raised: light-dark(#fdf1da, #1b2a34);
+  --line: light-dark(#eadcc0, #30434f);
+  --ink: light-dark(#152b38, #fff4de);
+  --soft: light-dark(#56636a, #b3bcbc);
+  --band: light-dark(#fff4de, #1b2a34);
+  --band-ink: light-dark(#152b38, #fff4de);
+  --band-soft: light-dark(#56636a, #b3bcbc);
+  --fill: light-dark(#24506b, #f2b632);
+  --on-fill: light-dark(#ffffff, #152b38);
+  --bar: light-dark(#2f8f87, #4fb8ae);
+  --ask: light-dark(#a14a00, #ffa559);
+  --out: light-dark(#b3262a, #ff9080);
   --in: light-dark(#1b7337, #6fd08a);
-  --checking: light-dark(#2563a8, #7db4f0);
-  --savings: light-dark(#0f766e, #5cc9bd);
-  --investments: light-dark(#6d3fb8, #b89af0);
-  --owed: light-dark(#a8326e, #f08bbd);
-  --ask-ground: light-dark(#ffeee5, #3a2216);
+  --checking: light-dark(#24506b, #7fb6dc);
+  --savings: light-dark(#24786f, #5cc9bd);
+  --investments: light-dark(#b67a08, #f2b632);
+  --owed: light-dark(#c2452c, #ff8a6b);
+  --ask-ground: light-dark(#ffe8cb, #3b2816);
 }
 
 /* The user's own choice. It has to be here, not in a style added at run time:
@@ -114,6 +115,24 @@
   .card-head {
     @apply flex items-baseline justify-between gap-4 border-b border-line px-3 py-1.5;
     background: color-mix(in srgb, var(--tint, var(--soft)) 15%, var(--ground));
+  }
+  /* The card at the top of a page, with the logo's stripes along its edge. */
+  .hero {
+    @apply mx-4 mt-4 rounded-2xl border border-line pb-5 text-band-ink sm:mx-6 sm:mt-6;
+    background: linear-gradient(
+        #f2b632 20%,
+        #ee8a2c 20% 40%,
+        #dc5238 40% 60%,
+        #2f8f87 60% 80%,
+        #24506b 80%
+      )
+      bottom / 100% 1.25rem no-repeat var(--band);
+  }
+  @media (width >= 56rem) {
+    .hero {
+      width: 53rem;
+      margin-inline: auto;
+    }
   }
   .label {
     @apply mb-1 block text-sm font-semibold;

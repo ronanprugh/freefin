@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { undoAction } from "@/app/actions";
@@ -24,7 +25,11 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
   return (
     <header className="border-b border-line">
       <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 sm:px-6">
-        <Link href="/" className="mr-auto py-4 text-lg font-bold">
+        <Link
+          href="/"
+          className="mr-auto flex items-center gap-2 py-3 text-lg font-bold"
+        >
+          <Image unoptimized src="/icon.svg" alt="" width={32} height={32} />
           FreeFin
         </Link>
         {undo && (

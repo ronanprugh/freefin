@@ -58,8 +58,8 @@ export default async function IncomePage({
 
   return (
     <>
-      <section className="bg-band text-band-ink">
-        <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <section className="hero">
+        <div className="px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex min-h-11 items-center justify-between gap-2">
             <h1 className="!text-xl">
               Income in {when}

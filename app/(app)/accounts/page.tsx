@@ -39,8 +39,8 @@ export default async function AccountsPage() {
 
   return (
     <>
-      <section className="bg-band text-band-ink">
-        <div className="page !py-4">
+      <section className="hero">
+        <div className="px-4 py-4 sm:px-6">
           <h1 className="!text-xl">Net worth</h1>
           {net === null ? (
             <p className="mt-2 max-w-prose">

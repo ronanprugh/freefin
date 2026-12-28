@@ -35,8 +35,8 @@ export default async function AccountPage({
 
   return (
     <>
-      <section className="bg-band text-band-ink">
-        <div className="page !py-3">
+      <section className="hero">
+        <div className="px-4 py-3 sm:px-6">
           <Link
             href="/accounts"
             className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
