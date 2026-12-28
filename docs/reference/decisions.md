@@ -29,6 +29,12 @@ with buys, sells or dividends start as investments, and Settings can change it.
 cash withdrawals, so only an equal and opposite amount in another account within
 five days makes one a transfer. Venmo and Zelle are never matched.
 
+**The category dropdown is our own.** Safari and Firefox can't show pictures in a
+built-in select. Icons are keyed by category id, so renaming keeps them.
+
+**ATM withdrawals count as spending.** Nobody can see where cash went. The bank's
+own ATM charges stay in Fees.
+
 **Unsorted money in counts as nothing.** A matured CD once made a month's spending
 look far too low.
 

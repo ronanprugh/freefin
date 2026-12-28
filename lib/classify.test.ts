@@ -155,3 +155,20 @@ it("lets a rule beat the automatic investment and transfer sorting", () => {
     classify(txn("THING", { ownTransfer: true }), [], starter),
   ).toMatchObject({ categoryId: "transfer", categorySource: "transfer" });
 });
+
+it.each([
+  ["ATM WITHDRAWAL 0012 MAIN ST", -6000, "atm"],
+  ["NON-CHASE ATM WITHDRAW 0012", -6200, "atm"],
+  ["NON-CHASE ATM FEE-WITH", -300, "fees"],
+  ["ATM WITHDRAWAL FEE", -300, "fees"],
+  ["ATM WITHDRAWAL REVERSED", 6000, "uncategorized"],
+])("sorts cash: %s", (description, amountCents, id) => {
+  const bankCategory = id === "fees" ? "BANK_FEES" : "TRANSFER_OUT";
+  expect(
+    classify(
+      txn(description, { amountCents, bankCategory }),
+      [],
+      [...starter, { id: "atm", name: "ATM withdrawals" }],
+    ).categoryId,
+  ).toBe(id);
+});

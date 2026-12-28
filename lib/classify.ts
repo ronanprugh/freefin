@@ -1,5 +1,6 @@
 import { isPersonalPayment } from "@/lib/merchant";
 import {
+  ATM,
   INVESTMENT_ACTIVITY,
   INVESTMENT_INCOME,
   PERSONAL_PAYMENTS,
@@ -62,6 +63,14 @@ export const hasCondition = (c: RuleConditions) =>
 /** Plaid labels look like FOOD_AND_DRINK. */
 export const labelWords = (label: string | null) =>
   label?.trim().replaceAll("_", " ") ?? "";
+
+/** Cash taken out. The bank's charge for it is a fee instead. */
+export const isCashWithdrawal = (
+  t: Pick<Classifiable, "amountCents" | "description">,
+) =>
+  t.amountCents < 0 &&
+  /\batm\b.*withdr|withdr.*\batm\b|cash withdr/i.test(t.description) &&
+  !/\bfees?\b/i.test(t.description);
 
 /** What happened inside an investment account. */
 export function investmentKind(
@@ -168,6 +177,13 @@ export function classify(
       categorySource: "personal",
       ruleId: null,
       reviewReason: "personal_payment",
+    };
+  if (isCashWithdrawal(t) && categories.some((c) => c.id === ATM))
+    return {
+      categoryId: ATM,
+      categorySource: "bank",
+      ruleId: null,
+      reviewReason: null,
     };
   if (t.ownTransfer)
     return {

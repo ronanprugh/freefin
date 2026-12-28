@@ -39,9 +39,14 @@ it.each([
   ["six days apart", { date: "2026-12-16" }],
   ["a paycheck", { bankCategory: "INCOME" }],
   ["a refund", { bankCategory: "GENERAL_MERCHANDISE" }],
+  [
+    "an ATM withdrawal",
+    { amountCents: 20000, description: "x" },
+    "ATM WITHDRAWAL 12",
+  ],
   ["a Zelle payment", { description: "Zelle from Sam" }],
-])("doesn't pair with %s", (_, over) =>
-  expect(found(leg("a", {}), into("b", over))).toEqual([]),
+])("doesn't pair with %s", (_, over, out = "x") =>
+  expect(found(leg("a", { description: out }), into("b", over))).toEqual([]),
 );
 
 it("uses each transaction once, nearest first", () => {

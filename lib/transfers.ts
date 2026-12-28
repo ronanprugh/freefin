@@ -1,4 +1,4 @@
-import { investmentKind, labelWords } from "@/lib/classify";
+import { investmentKind, isCashWithdrawal, labelWords } from "@/lib/classify";
 import { daysApart } from "@/lib/dates";
 import { isPersonalPayment } from "@/lib/merchant";
 
@@ -23,6 +23,8 @@ function role(t: TransferLeg): "own" | "maybe" | null {
   if (t.investment) return investmentKind(t) === "transfer" ? "own" : null;
   // Only the owner knows what these were for.
   if (isPersonalPayment(t)) return null;
+  // Cash in hand has no other side, whatever amount happens to match.
+  if (isCashWithdrawal(t)) return null;
   const words = labelWords(t.bankCategory) || t.description;
   if (/transfer|loan payment|card payment/i.test(words)) return "own";
   return t.amountCents > 0 && /^income$|deposit/i.test(words) ? "maybe" : null;

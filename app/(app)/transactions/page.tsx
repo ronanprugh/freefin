@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CategoryFilter } from "@/components/category-select";
 import { TxnList } from "@/components/txn-list";
 import { addMonths, formatMonth, isMonth } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -87,16 +88,16 @@ export default async function TransactionsPage({
             ))}
           </select>
         </Field>
-        <Field label="Category">
-          <select className="field" name="category" defaultValue={category}>
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <div className="min-w-0">
+          <label className="label" htmlFor="category-filter">
+            Category
+          </label>
+          <CategoryFilter
+            id="category-filter"
+            categories={categories}
+            value={category}
+          />
+        </div>
         <Field label="Account">
           <select className="field" name="account" defaultValue={account}>
             <option value="">All accounts</option>

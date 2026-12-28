@@ -24,6 +24,7 @@ export type ReviewReason =
 export const PERSONAL_PAYMENTS = "personal-payments";
 export const UNCATEGORIZED = "uncategorized";
 export const TRANSFER = "transfer";
+export const ATM = "atm";
 export const INVESTMENT_ACTIVITY = "investment-activity";
 export const INVESTMENT_INCOME = "investment-income";
 
