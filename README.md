@@ -1,0 +1,47 @@
+# Spend Sorter
+
+A private budgeting app for one person. Upload bank CSVs, correct a category
+once, and it stays corrected.
+
+- **Re-upload freely.** Unchanged transactions keep their categories, splits and
+  notes. If the bank changes an amount, merchant or account, that transaction's
+  category is cleared and it goes to Review.
+- **Rules.** Match on merchant, text, amount, direction or account, and see what
+  a rule fits before saving it.
+- **Personal payments.** Every Venmo and Zelle transaction asks what it was for.
+  Rules and bulk edits can't skip the question.
+- **Spending.** The month against last month, by category and merchant.
+
+Next.js, Postgres (Neon) and Drizzle, hosted on Vercel.
+
+## Run it locally
+
+```bash
+pnpm install
+pnpm dev
+```
+
+There is nothing to configure: it uses an embedded database in `.data/` and
+skips sign-in. To try it, upload `samples/1-first-upload.csv`, change some
+categories, then upload `samples/2-later-upload.csv`. The samples are made up.
+
+## Deploy it
+
+1. Import the repository into Vercel.
+2. Add a Neon Postgres database, which sets `DATABASE_URL`.
+3. Run `pnpm password:hash` and save the result as `APP_PASSWORD_HASH`.
+4. Create the tables with `pnpm db:migrate`, with `DATABASE_URL` in `.env.local`.
+
+The app won't let anyone in until step 3 is done. Run step 4 again whenever
+`db/migrations` changes. Set `APP_TIMEZONE` if you're not on US Central time.
+
+## Your data stays out of this repository
+
+CSV, OFX and `.env` files and the local database are git-ignored, and CI fails
+if a data file is committed outside `samples/`.
+
+## Documentation
+
+- [Specification](docs/specs/01-spec-spend-sorter/01-spec-spend-sorter.md)
+- [Status](docs/reference/status.md), [decisions](docs/reference/decisions.md)
+  and [architecture](docs/reference/architecture.md)

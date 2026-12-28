@@ -1,0 +1,41 @@
+# Architecture
+
+```
+app/(app)/        screens, behind the session check in layout.tsx
+app/actions.ts    every write: session, validation, work, refresh
+app/export/       CSV download
+components/       interface
+lib/import/       csv.ts reads files, plan.ts compares them with what's stored
+lib/classify.ts   chooses a category
+lib/spending.ts   decides what counts as spending or income
+lib/server/       database work and sessions
+db/               schema, migrations, connection
+```
+
+## An upload
+
+1. The browser reads the file and matches columns. Only matched fields leave it.
+2. `previewImport` runs `planImport` and returns counts plus a digest.
+3. `commitImport` takes a lock, plans again and compares digests. A difference
+   means something changed, so it stops. Otherwise it writes everything in one
+   transaction.
+
+## Where a category comes from
+
+`transactions.category_source`:
+
+| Value      | Meaning                               | Redone when rules change |
+| ---------- | ------------------------------------- | ------------------------ |
+| `manual`   | The owner chose it                    | No                       |
+| `personal` | Venmo or Zelle, waiting for an answer | No                       |
+| `rule`     | A rule                                | Yes                      |
+| `bank`     | The bank's label                      | Yes                      |
+| `none`     | Nothing fits                          | Yes                      |
+
+`review_reason` says why something is in Review. `previous` holds what a changed
+transaction looked like before.
+
+## Undo
+
+`undo_log` is a stack of earlier states. Uploads, category merges and edits to
+existing rules clear it, because older steps would no longer fit.

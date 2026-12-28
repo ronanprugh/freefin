@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* Lime carries the month's figures; ink does the rest. Orange means "needs you". */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#ffffff, #14160f);
+  --raised: light-dark(#f3f4ee, #20231a);
+  --line: light-dark(#dcdfd2, #373b2d);
+  --ink: light-dark(#171a10, #f1f3e8);
+  --soft: light-dark(#5a5f4e, #a9ae9b);
+  --band: light-dark(#d5f365, #2c3712);
+  --band-ink: light-dark(#171a10, #eaf8b4);
+  --band-soft: light-dark(#4a5522, #b4c47c);
+  --fill: light-dark(#171a10, #d5f365);
+  --on-fill: light-dark(#ffffff, #171a10);
+  --bar: light-dark(#6f8a14, #a5c238);
+  --ask: light-dark(#b8410b, #ff9a66);
+  --ask-ground: light-dark(#ffeee5, #3a2216);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-band: var(--band);
+  --color-band-ink: var(--band-ink);
+  --color-band-soft: var(--band-soft);
+  --color-fill: var(--fill);
+  --color-on-fill: var(--on-fill);
+  --color-bar: var(--bar);
+  --color-ask: var(--ask);
+  --color-ask-ground: var(--ask-ground);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--ground);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 {
+    @apply text-3xl font-bold tracking-tight text-balance;
+  }
+  h2 {
+    @apply text-xl font-bold tracking-tight;
+  }
+  button,
+  select,
+  summary,
+  label:has(input[type="checkbox"], input[type="radio"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  :focus-visible {
+    outline: 3px solid var(--bar);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    @apply size-5 shrink-0;
+    accent-color: var(--bar);
+  }
+  dialog {
+    @apply m-auto w-[min(34rem,100vw)] max-w-none rounded-2xl bg-ground p-0 text-ink max-sm:mb-0 max-sm:rounded-b-none;
+    max-height: 92dvh;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+}
+
+@layer components {
+  .button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fill px-4 font-semibold text-on-fill;
+  }
+  .button-quiet {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-ground px-4 font-semibold text-ink hover:bg-raised;
+  }
+  .field {
+    @apply min-h-11 w-full rounded-lg border border-line bg-ground px-3 text-base text-ink;
+  }
+  .label {
+    @apply mb-1 block text-sm font-semibold;
+  }
+  .page {
+    @apply mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8;
+  }
+}

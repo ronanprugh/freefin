@@ -1,0 +1,26 @@
+Transaction ID,Date,Merchant,Original Statement,Category,Account,Amount,Status
+T9002,2026-12-28,Corner Coffee,SQ *CORNER COFFEE,Coffee Shops,Rewards Card,-6.25,pending
+T9001,2026-12-28,Venmo,VENMO PAYMENT,Transfer,Everyday Checking,-18.00,pending
+T0129,2026-12-27,Noodle House,TST* NOODLE HOUSE,Restaurants & Bars,Rewards Card,-37.40,posted
+T0121,2026-12-24,Taqueria Luna,SQ *TAQUERIA LUNA,Restaurants & Bars,Rewards Card,-11.48,posted
+T0126,2026-12-23,Rewards Card Payment,REWARDS CARD AUTOPAY,Credit Card Payment,Everyday Checking,-600.00,posted
+T0116,2026-12-22,Green Basket Market,GREEN BASKET #109,Groceries,Rewards Card,-73.25,posted
+T0123,2026-12-21,Metro Transit,METRO TRANSIT,Public Transit,Rewards Card,-20.00,posted
+T0120,2026-12-20,Taqueria Luna,SQ *TAQUERIA LUNA,Restaurants & Bars,Rewards Card,-29.17,posted
+T0125,2026-12-19,Zelle,ZELLE FROM A FRIEND,Transfer,Everyday Checking,30.00,posted
+T0110,2026-12-18,Northwind Payroll,NORTHWIND INC PAYROLL,Paychecks,Everyday Checking,2450.00,posted
+T0128,2026-12-16,Parcel Supply,PARCEL SUPPLY CO,,Rewards Card,-63.10,posted
+T0115,2026-12-15,Green Basket Market,GREEN BASKET #262,Groceries,Rewards Card,-70.49,posted
+T0124,2026-12-14,Venmo,VENMO PAYMENT,Transfer,Everyday Checking,-24.00,posted
+T0119,2026-12-13,Noodle House,TST* NOODLE HOUSE,Restaurants & Bars,Rewards Card,-10.53,posted
+T0112,2026-12-12,Iron Gym,IRON GYM MEMBERSHIP,Fitness,Rewards Card,-45.00,posted
+T0122,2026-12-10,Metro Transit,METRO TRANSIT,Public Transit,Rewards Card,-20.00,posted
+T0111,2026-12-09,Streamly,STREAMLY.COM,Subscriptions,Rewards Card,-19.99,posted
+T0114,2026-12-08,Green Basket Market,GREEN BASKET #356,Groceries,Rewards Card,-74.82,posted
+T0118,2026-12-07,Corner Coffee,SQ *CORNER COFFEE,Coffee Shops,Rewards Card,-61.84,posted
+T0117,2026-12-06,Corner Coffee,SQ *CORNER COFFEE,Coffee Shops,Rewards Card,-14.67,posted
+T0108,2026-12-05,Fibernet,FIBERNET INTERNET,Internet & Cable,Everyday Checking,-65.00,posted
+T0109,2026-12-04,Northwind Payroll,NORTHWIND INC PAYROLL,Paychecks,Everyday Checking,2450.00,posted
+T0107,2026-12-03,City Electric,CITY ELECTRIC 88213,Gas & Electric,Everyday Checking,-103.24,posted
+T0113,2026-12-02,Green Basket Market,GREEN BASKET #554,Groceries,Rewards Card,-67.11,posted
+T0106,2026-12-01,Lakeview Apartments,ACH LAKEVIEW APTS RENT,Rent,Everyday Checking,-1650.00,posted

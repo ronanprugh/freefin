@@ -1,0 +1,197 @@
+import "server-only";
+import { and, count, desc, eq, gte, isNotNull, lt } from "drizzle-orm";
+import { cache } from "react";
+import { getDb } from "@/db";
+import {
+  accounts,
+  categories,
+  merchantNames,
+  rules,
+  splits,
+  transactions,
+  undoLog,
+} from "@/db/schema";
+import { addMonths, daysInMonth, today } from "@/lib/dates";
+import { flows, summarize } from "@/lib/spending";
+import type {
+  CategoryKind,
+  CategorySource,
+  PreviousState,
+  ReviewReason,
+  SplitPart,
+} from "@/lib/types";
+
+export interface CategoryView {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  system: boolean;
+}
+
+export interface TxnView {
+  id: string;
+  date: string;
+  account: string;
+  label: string;
+  description: string;
+  amountCents: number;
+  categoryId: string;
+  source: CategorySource;
+  reviewReason: ReviewReason | null;
+  previous: PreviousState | null;
+  bankCategory: string | null;
+  note: string | null;
+  pending: boolean;
+  merchantKey: string;
+  splits: SplitPart[];
+}
+
+export const currentDay = () => today(process.env.APP_TIMEZONE || undefined);
+
+export const loadCategories = cache(async (): Promise<CategoryView[]> => {
+  const db = await getDb();
+  return db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      kind: categories.kind,
+      system: categories.system,
+    })
+    .from(categories)
+    .orderBy(categories.sort, categories.name);
+});
+
+export async function loadAccounts() {
+  const db = await getDb();
+  return db
+    .select({ id: accounts.id, name: accounts.name })
+    .from(accounts)
+    .orderBy(accounts.name);
+}
+
+export async function loadShell() {
+  const db = await getDb();
+  const [review] = await db
+    .select({ n: count() })
+    .from(transactions)
+    .where(isNotNull(transactions.reviewReason));
+  const [undo] = await db
+    .select({ label: undoLog.label })
+    .from(undoLog)
+    .orderBy(desc(undoLog.id))
+    .limit(1);
+  return { review: review.n, undo: undo?.label ?? null };
+}
+
+export async function loadTxns(
+  filter: { from?: string; before?: string; review?: boolean } = {},
+): Promise<TxnView[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      t: transactions,
+      account: accounts.name,
+      name: merchantNames.name,
+    })
+    .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .leftJoin(
+      merchantNames,
+      eq(merchantNames.merchantKey, transactions.merchantKey),
+    )
+    .where(
+      and(
+        filter.from ? gte(transactions.date, filter.from) : undefined,
+        filter.before ? lt(transactions.date, filter.before) : undefined,
+        filter.review ? isNotNull(transactions.reviewReason) : undefined,
+      ),
+    )
+    .orderBy(desc(transactions.date), transactions.id);
+  const parts = rows.length
+    ? await db
+        .select({ s: splits })
+        .from(splits)
+        .innerJoin(transactions, eq(transactions.id, splits.transactionId))
+        .where(
+          and(
+            filter.from ? gte(transactions.date, filter.from) : undefined,
+            filter.before ? lt(transactions.date, filter.before) : undefined,
+          ),
+        )
+    : [];
+  const byTxn = Map.groupBy(parts, (p) => p.s.transactionId);
+  return rows.map(({ t, account, name }) => ({
+    id: t.id,
+    date: t.date,
+    account,
+    label: name || t.merchant || t.description,
+    description: t.description,
+    amountCents: t.amountCents,
+    categoryId: t.categoryId,
+    source: t.categorySource,
+    reviewReason: t.reviewReason,
+    previous: t.previous,
+    bankCategory: t.bankCategory,
+    note: t.note,
+    pending: t.status === "pending",
+    merchantKey: t.merchantKey,
+    splits: (byTxn.get(t.id) ?? []).map(({ s }) => ({
+      categoryId: s.categoryId,
+      amountCents: s.amountCents,
+    })),
+  }));
+}
+
+export async function loadSpending(month: string) {
+  const day = currentDay();
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => addMonths(month, n));
+  const [txns, list] = await Promise.all([
+    loadTxns({ from: `${months[0]}-01`, before: `${addMonths(month, 1)}-01` }),
+    loadCategories(),
+  ]);
+  const kinds = new Map(list.map((c) => [c.id, c.kind]));
+  const inMonth = month === day.slice(0, 7);
+  const summary = summarize(
+    flows(
+      txns.map((t) => ({ ...t, categorySource: t.source })),
+      kinds,
+    ),
+    month,
+    months,
+    inMonth ? Number(day.slice(8)) : daysInMonth(month),
+    daysInMonth(addMonths(month, -1)),
+  );
+  return { summary, inMonth, hasAny: txns.length > 0 };
+}
+
+export async function loadRules() {
+  const db = await getDb();
+  return db
+    .select({
+      id: rules.id,
+      enabled: rules.enabled,
+      conditions: rules.conditions,
+      categoryId: rules.categoryId,
+    })
+    .from(rules)
+    .orderBy(rules.priority);
+}
+
+export async function countByCategory() {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: transactions.categoryId, n: count() })
+    .from(transactions)
+    .groupBy(transactions.categoryId);
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+
+export async function latestMonth(): Promise<string | null> {
+  const db = await getDb();
+  const [row] = await db
+    .select({ date: transactions.date })
+    .from(transactions)
+    .orderBy(desc(transactions.date))
+    .limit(1);
+  return row?.date.slice(0, 7) ?? null;
+}

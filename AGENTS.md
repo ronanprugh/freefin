@@ -1,0 +1,20 @@
+# Repo conventions
+
+Next.js 16 differs from older versions. Read the relevant guide in
+`node_modules/next/dist/docs/` before using an API.
+
+- **This repository is public.** Never commit real transactions, bank names tied
+  to a person, or secrets. Test data must be made up.
+- **Money** is signed integer cents; negative is money out. **Dates** are
+  `YYYY-MM-DD` strings.
+- **Pure core:** `lib/import`, `lib/classify.ts` and `lib/spending.ts` don't
+  touch the database or Next.js.
+- **Every page, action and route** checks the session first. Actions go through
+  `run()` in `app/actions.ts`.
+- **Personal payments:** nothing automatic may answer for the owner. Keep that
+  check ahead of rules in `classify()`.
+- **Migrations:** change `db/schema`, then `pnpm db:generate`. Don't edit a
+  migration that has shipped.
+- **Gates:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test:ci`.
+- **Commits:** Conventional Commits. Tests sit beside the code.
+- **Docs:** update `docs/reference/` when behavior or a decision changes.
