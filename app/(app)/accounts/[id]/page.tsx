@@ -34,7 +34,7 @@ export default async function AccountPage({
   return (
     <>
       <section className="bg-band text-band-ink">
-        <div className="page">
+        <div className="page !py-3">
           <Link
             href="/accounts"
             className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
@@ -53,16 +53,16 @@ export default async function AccountPage({
           </p>
           {last ? (
             <>
-              <p className="mt-3 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
+              <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">
                 {formatCents(last.cents)}
               </p>
-              <p className="mt-1">
+              <p className="text-sm">
                 {account.owed && last.cents < 0 && "Owed as of "}
                 {!(account.owed && last.cents < 0) && "Balance as of "}
                 {formatDate(last.day)}
                 {!account.live && ". It no longer syncs."}
               </p>
-              <div className="mt-6">
+              <div className="mt-3">
                 <BalanceChart points={account.balances} label="Balance" />
               </div>
             </>
@@ -75,7 +75,7 @@ export default async function AccountPage({
           )}
         </div>
       </section>
-      <div className="page">
+      <div className="page !pt-5">
         <h2>Transactions</h2>
         {txns.length ? (
           <TxnList

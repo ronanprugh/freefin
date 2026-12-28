@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { setCategoryAction } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
-import { formatSigned } from "@/lib/money";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
+import { Amount } from "./amount";
 import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { useSave } from "./toast";
@@ -40,7 +40,7 @@ export function TxnList({
   };
 
   return (
-    <section className="mt-6">
+    <section className="mt-3">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p className="text-soft">
           {total} {total === 1 ? "transaction" : "transactions"}
@@ -78,18 +78,21 @@ export function TxnList({
       )}
 
       {[...days].map(([date, list]) => (
-        <section key={date}>
-          <h2 className="mt-5 !text-sm text-soft">{formatDate(date)}</h2>
+        <section key={date} className="card mt-3">
+          <h2 className="card-head !text-xs">{formatDate(date)}</h2>
           <ul className="divide-y divide-line">
             {list.map((t) => {
               const row = (
                 <>
-                  <CategoryIcon id={t.splits.length ? "split" : t.categoryId} />
-                  <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate font-semibold">
+                  <CategoryIcon
+                    id={t.splits.length ? "split" : t.categoryId}
+                    className="size-4"
+                  />
+                  <span className="min-w-0 flex-1 text-left sm:flex sm:items-baseline sm:gap-4">
+                    <span className="block truncate font-semibold sm:flex-1">
                       {t.label}
                     </span>
-                    <span className="block truncate text-sm text-soft">
+                    <span className="block truncate text-xs text-soft sm:flex-1 sm:text-sm">
                       {t.splits.length
                         ? `Split: ${t.splits.map((s) => names.get(s.categoryId)).join(", ")}`
                         : names.get(t.categoryId)}
@@ -102,13 +105,14 @@ export function TxnList({
                       Review
                     </span>
                   )}
-                  <span className="font-semibold tabular-nums">
-                    {formatSigned(t.amountCents)}
-                  </span>
+                  <Amount
+                    cents={t.amountCents}
+                    className="text-right font-semibold sm:min-w-24"
+                  />
                 </>
               );
               const style =
-                "flex min-h-14 w-full items-center gap-3 py-2 hover:bg-raised";
+                "flex min-h-11 w-full items-center gap-3 px-3 py-0.5 text-sm leading-tight hover:bg-raised sm:min-h-9 sm:text-base";
               return (
                 <li key={t.id}>
                   {picked ? (

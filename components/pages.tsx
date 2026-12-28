@@ -34,7 +34,7 @@ export function Pages({
   );
 }
 
-const SIZE = 100;
+const SIZE = 200;
 
 /** The part of a list that a page number from the address asks for. */
 export function pageOf<T>(list: T[], asked: unknown) {

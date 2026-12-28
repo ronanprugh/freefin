@@ -63,15 +63,15 @@ export default async function TransactionsPage({
       <h1>Transactions</h1>
       <form
         key={JSON.stringify(filters)}
-        className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"
+        className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-5"
       >
-        <Field label="Search" className="col-span-2 sm:col-span-4">
+        <Field label="Search" className="col-span-2 sm:col-span-1">
           <input
             className="field"
             type="search"
             name="q"
             defaultValue={q}
-            placeholder="Merchant, note or amount"
+            placeholder="Name or amount"
           />
         </Field>
         <Field label="Month">

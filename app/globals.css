@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 /* Lime carries the month's figures; ink does the rest. Orange means "needs you".
+   Red and green are only for a transaction's money out and in.
    Category colors are in lib/category-color.ts. */
 :root {
   color-scheme: light dark;
@@ -16,6 +17,12 @@
   --on-fill: light-dark(#ffffff, #171a10);
   --bar: light-dark(#6f8a14, #a5c238);
   --ask: light-dark(#b8410b, #ff9a66);
+  --out: light-dark(#b3202c, #ff8d8d);
+  --in: light-dark(#1b7337, #6fd08a);
+  --checking: light-dark(#2563a8, #7db4f0);
+  --savings: light-dark(#0f766e, #5cc9bd);
+  --investments: light-dark(#6d3fb8, #b89af0);
+  --owed: light-dark(#a8326e, #f08bbd);
   --ask-ground: light-dark(#ffeee5, #3a2216);
 }
 
@@ -41,6 +48,8 @@
   --color-on-fill: var(--on-fill);
   --color-bar: var(--bar);
   --color-ask: var(--ask);
+  --color-out: var(--out);
+  --color-in: var(--in);
   --color-ask-ground: var(--ask-ground);
   --font-sans: var(--font-body), system-ui, sans-serif;
 }
@@ -94,6 +103,17 @@
   }
   .field {
     @apply min-h-11 w-full rounded-lg border border-line bg-ground px-3 text-base text-ink;
+  }
+  /* A titled list. --tint colors its heading and edge. */
+  .card {
+    @apply overflow-hidden rounded-lg border border-line;
+  }
+  .card :focus-visible {
+    outline-offset: -3px;
+  }
+  .card-head {
+    @apply flex items-baseline justify-between gap-4 border-b border-line px-3 py-1.5;
+    background: color-mix(in srgb, var(--tint, var(--soft)) 15%, var(--ground));
   }
   .label {
     @apply mb-1 block text-sm font-semibold;

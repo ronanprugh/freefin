@@ -13,6 +13,14 @@ import {
 
 export const metadata: Metadata = { title: "Accounts" };
 
+/** Set in globals.css. */
+const TINTS: Record<(typeof GROUPS)[number], string> = {
+  Checking: "var(--checking)",
+  Savings: "var(--savings)",
+  Investments: "var(--investments)",
+  "Cards and loans": "var(--owed)",
+};
+
 export default async function AccountsPage() {
   await requireUser();
   const accounts = await loadBalances();
@@ -25,7 +33,7 @@ export default async function AccountsPage() {
   return (
     <>
       <section className="bg-band text-band-ink">
-        <div className="page">
+        <div className="page !py-4">
           <h1 className="!text-xl">Net worth</h1>
           {net === null ? (
             <p className="mt-2 max-w-prose">
@@ -41,27 +49,28 @@ export default async function AccountsPage() {
             </p>
           ) : (
             <>
-              <p className="mt-2 text-5xl font-bold tracking-tight tabular-nums">
+              <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">
                 {formatWhole(net)}
               </p>
               {owed !== null && (
-                <p className="mt-1">
+                <p className="text-sm">
                   {formatWhole(net - owed)} in accounts, {formatWhole(-owed)}{" "}
                   owed
                 </p>
               )}
-              <div className="mt-6">
+              <div className="mt-3">
                 <BalanceChart points={totalByDay(accounts)} label="Net worth" />
               </div>
             </>
           )}
         </div>
       </section>
-      <div className="page grid gap-8">
+      <div className="page grid gap-4 !pt-4">
         {GROUPS.map((title) => (
           <Group
             key={title}
             title={title}
+            tint={TINTS[title]}
             list={counted.filter((a) => groupOf(a) === title)}
             today={today}
           />
@@ -74,50 +83,59 @@ export default async function AccountsPage() {
 
 function Group({
   title,
+  tint,
   list,
   today,
 }: {
   title: string;
+  tint?: string;
   list: AccountBalance[];
   today: string;
 }) {
   if (!list.length) return null;
   const total = totalNow(list);
   return (
-    <section>
-      <div className="flex items-baseline justify-between gap-4">
-        <h2>{title}</h2>
+    <section
+      className="card border-l-4"
+      style={
+        tint
+          ? ({ "--tint": tint, borderLeftColor: tint } as React.CSSProperties)
+          : undefined
+      }
+    >
+      <div className="card-head">
+        <h2 className="!text-base">{title}</h2>
         {total !== null && (
           <p className="font-bold tabular-nums">{formatCents(total)}</p>
         )}
       </div>
-      <ul className="mt-2 divide-y divide-line">
+      <ul className="divide-y divide-line">
         {list.map((a) => {
           const last = a.balances.at(-1);
           return (
             <li key={a.id}>
               <Link
                 href={`/accounts/${a.id}`}
-                className="-mx-2 flex min-h-14 items-center justify-between gap-4 rounded-lg px-2 py-2.5 hover:bg-raised"
+                className="flex min-h-11 items-center justify-between gap-4 px-3 py-0.5 leading-tight hover:bg-raised sm:min-h-10"
               >
-                <span className="min-w-0">
+                <span className="min-w-0 sm:flex sm:items-baseline sm:gap-3">
                   <span className="block font-semibold break-words">
                     {a.name}
                   </span>
-                  <span className="block text-sm break-words text-soft">
+                  <span className="block text-xs break-words text-soft sm:text-sm">
                     {[a.bank ?? "CSV uploads", a.mask && `ending in ${a.mask}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
                 </span>
-                <span className="shrink-0 text-right tabular-nums">
+                <span className="shrink-0 text-right tabular-nums sm:flex sm:flex-row-reverse sm:items-baseline sm:gap-3">
                   <span
                     className={last ? "block font-semibold" : "block text-soft"}
                   >
                     {last ? formatCents(last.cents) : "No balance"}
                   </span>
                   {last && last.day !== today && (
-                    <span className="block text-sm text-soft">
+                    <span className="block text-xs text-soft sm:text-sm">
                       as of {formatDay(last.day)}
                     </span>
                   )}

@@ -5,6 +5,7 @@ import { reviewAction, setCategoryAction } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
 import { formatSigned } from "@/lib/money";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
+import { Amount } from "./amount";
 import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { useSave } from "./toast";
@@ -42,9 +43,7 @@ export function ReviewCard({
             {t.description !== t.label && ` · ${t.description}`}
           </p>
         </div>
-        <p className="text-lg font-bold tabular-nums">
-          {formatSigned(t.amountCents)}
-        </p>
+        <Amount cents={t.amountCents} className="text-lg font-bold" />
       </div>
 
       {old && !missing && (

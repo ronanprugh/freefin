@@ -35,7 +35,7 @@ export function BalanceChart({
           : `${formatDate(shown.day)}: ${formatCents(shown.cents)}`}
       </figcaption>
       <div
-        className="relative h-32 touch-pan-y sm:h-40"
+        className="relative h-20 touch-pan-y sm:h-28"
         role="slider"
         tabIndex={0}
         aria-label={`${label} by day`}
@@ -91,7 +91,7 @@ export function BalanceChart({
           style={{ left: `${x(shown)}%`, top: `${y(shown)}%` }}
         />
       </div>
-      <div className="mt-3 flex justify-between gap-4 text-sm tabular-nums">
+      <div className="mt-2 flex justify-between gap-4 text-xs tabular-nums">
         <span>{formatDay(points[0].day)}</span>
         {high !== low && (
           <span>

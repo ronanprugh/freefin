@@ -11,8 +11,9 @@ import {
   setMerchantCategoryAction,
 } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
-import { formatCents, formatSigned, parseAmount } from "@/lib/money";
+import { formatCents, parseAmount } from "@/lib/money";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
+import { Amount } from "./amount";
 import { CategorySelect } from "./category-select";
 import { Modal } from "./modal";
 import { useSave } from "./toast";
@@ -72,9 +73,7 @@ export function TxnEditor({
 
   return (
     <Modal title={t.label} onClose={onClose}>
-      <p className="text-3xl font-bold tabular-nums">
-        {formatSigned(t.amountCents)}
-      </p>
+      <Amount cents={t.amountCents} className="text-3xl font-bold" />
       <p className="mt-1 text-soft">
         {formatDate(t.date)} · {t.account}
         {t.pending && " · Pending"}
