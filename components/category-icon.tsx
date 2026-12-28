@@ -14,6 +14,7 @@ import {
   Repeat,
   ShoppingBag,
   ShoppingBasket,
+  Split,
   Tag,
   Ticket,
   TrendingUp,
@@ -49,8 +50,18 @@ const ICONS: Record<string, LucideIcon> = {
   uncategorized: CircleQuestionMark,
 };
 
-/** Categories the owner added get a plain tag. */
-export function CategoryIcon({ id }: { id: string }) {
-  const Icon = ICONS[id] ?? Tag;
-  return <Icon aria-hidden className="size-5 shrink-0 text-soft" />;
+/**
+ * Decorates a category's name, so it is hidden from screen readers. Categories
+ * the owner added get a plain tag.
+ */
+export function CategoryIcon({
+  id,
+  className = "size-5",
+}: {
+  /** A category, or "split" for a transaction in several. */
+  id: string;
+  className?: string;
+}) {
+  const Icon = id === "split" ? Split : (ICONS[id] ?? Tag);
+  return <Icon aria-hidden className={`shrink-0 text-soft ${className}`} />;
 }

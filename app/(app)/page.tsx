@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CategoryIcon } from "@/components/category-icon";
 import { LineChart } from "@/components/line-chart";
 import { addMonths, formatMonth, formatMonthShort, isMonth } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
@@ -127,7 +128,12 @@ export default async function SpendingPage({
                   className="-mx-2 block rounded-lg px-2 py-2.5 hover:bg-raised"
                 >
                   <span className="flex justify-between gap-4 font-semibold">
-                    <span>{names.get(c.key)}</span>
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <CategoryIcon id={c.key} />
+                      <span className="min-w-0 break-words">
+                        {names.get(c.key)}
+                      </span>
+                    </span>
                     <span className="tabular-nums">
                       {c.cents < 0
                         ? `${formatCents(-c.cents)} back`

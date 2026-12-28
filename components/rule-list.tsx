@@ -10,6 +10,7 @@ import { formatDay } from "@/lib/dates";
 import { formatCents, formatSigned, parseAmount } from "@/lib/money";
 import type { CategoryView } from "@/lib/server/queries";
 import type { RuleConditions } from "@/lib/types";
+import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { Modal } from "./modal";
 import { useSave } from "./toast";
@@ -84,7 +85,12 @@ export function RuleList({
               <span className="break-words">
                 {describe(r.conditions, accounts)}
               </span>
-              , use <strong>{names.get(r.categoryId)}</strong>
+              , use{" "}
+              <CategoryIcon
+                id={r.categoryId}
+                className="inline size-4.5 align-[-0.2em]"
+              />{" "}
+              <strong>{names.get(r.categoryId)}</strong>
               {!r.enabled && " (off)"}
             </p>
             <div className="mt-1 flex flex-wrap gap-x-4 text-sm font-semibold">

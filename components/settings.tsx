@@ -10,6 +10,7 @@ import {
 } from "@/app/actions";
 import type { CategoryView } from "@/lib/server/queries";
 import type { AccountKind } from "@/lib/types";
+import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { Modal } from "./modal";
 import { useSave } from "./toast";
@@ -35,9 +36,12 @@ export function CategoryManager({ categories }: { categories: Counted[] }) {
               className="flex min-h-12 w-full items-center justify-between gap-4 text-left hover:bg-raised"
               onClick={() => setEditing(c)}
             >
-              <span>
-                <span className="font-semibold">{c.name}</span>{" "}
-                <span className="text-sm text-soft">{KINDS[c.kind]}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <CategoryIcon id={c.id} />
+                <span className="min-w-0 break-words">
+                  <span className="font-semibold">{c.name}</span>{" "}
+                  <span className="text-sm text-soft">{KINDS[c.kind]}</span>
+                </span>
               </span>
               <span className="text-soft tabular-nums">{c.count}</span>
             </button>

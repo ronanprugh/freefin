@@ -5,6 +5,7 @@ import { reviewAction, setCategoryAction } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
 import { formatSigned } from "@/lib/money";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
+import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { useSave } from "./toast";
 import { TxnEditor } from "./txn-editor";
@@ -107,6 +108,7 @@ export function ReviewCard({
                 disabled={busy}
                 onClick={() => choose("accept")}
               >
+                <CategoryIcon id={t.categoryId} />
                 Use {name(t.categoryId)}
               </button>
             )}

@@ -5,6 +5,7 @@ import { setCategoryAction } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
 import { formatSigned } from "@/lib/money";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
+import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { useSave } from "./toast";
 import { TxnEditor } from "./txn-editor";
@@ -83,6 +84,7 @@ export function TxnList({
             {list.map((t) => {
               const row = (
                 <>
+                  <CategoryIcon id={t.splits.length ? "split" : t.categoryId} />
                   <span className="min-w-0 flex-1 text-left">
                     <span className="block truncate font-semibold">
                       {t.label}
