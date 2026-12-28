@@ -8,6 +8,7 @@ import {
   mergeCategoryAction,
   renameCategoryAction,
   setAccountKindAction,
+  setNicknameAction,
   setThemeAction,
   type Result,
 } from "@/app/actions";
@@ -196,35 +197,109 @@ export function ThemePicker({ theme }: { theme: Theme }) {
   );
 }
 
-export function AccountKinds({
-  accounts,
+export interface AccountRow {
+  id: string;
+  name: string;
+  original: string;
+  nickname: string | null;
+  bank: string | null;
+  mask: string | null;
+  kind: AccountKind;
+}
+
+export function AccountList({ accounts }: { accounts: AccountRow[] }) {
+  const [busy, save] = useSave();
+  const [naming, setNaming] = useState<AccountRow | null>(null);
+  return (
+    <>
+      <ul className="mt-2 divide-y divide-line">
+        {accounts.map((a) => (
+          <li
+            key={a.id}
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+          >
+            <span className="min-w-0 basis-60 grow">
+              <span className="block font-semibold break-words">{a.name}</span>
+              <span className="block text-sm break-words text-soft">
+                {[
+                  a.nickname && a.original,
+                  a.mask && `ending in ${a.mask}`,
+                  a.bank ? `synced from ${a.bank}` : "CSV uploads",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <span className="flex gap-3">
+              <button
+                className="button-quiet"
+                aria-label={`Nickname ${a.name}`}
+                onClick={() => setNaming(a)}
+              >
+                Nickname
+              </button>
+              <select
+                className="field !w-40"
+                aria-label={`Type of ${a.name}`}
+                disabled={busy}
+                value={a.kind}
+                onChange={(e) =>
+                  save(() =>
+                    setAccountKindAction({ id: a.id, kind: e.target.value }),
+                  )
+                }
+              >
+                <option value="bank">Bank or card</option>
+                <option value="investment">Investment</option>
+              </select>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {naming && (
+        <NicknameForm account={naming} onClose={() => setNaming(null)} />
+      )}
+    </>
+  );
+}
+
+function NicknameForm({
+  account,
+  onClose,
 }: {
-  accounts: { id: string; name: string; kind: AccountKind }[];
+  account: AccountRow;
+  onClose: () => void;
 }) {
   const [busy, save] = useSave();
+  const [nickname, setNickname] = useState(account.nickname ?? "");
   return (
-    <ul className="mt-2 divide-y divide-line">
-      {accounts.map((a) => (
-        <li key={a.id}>
-          <label className="flex min-h-14 items-center justify-between gap-4 py-1.5">
-            <span className="min-w-0 font-semibold break-words">{a.name}</span>
-            <select
-              className="field !w-44 shrink-0"
-              disabled={busy}
-              value={a.kind}
-              onChange={(e) =>
-                save(() =>
-                  setAccountKindAction({ id: a.id, kind: e.target.value }),
-                )
-              }
-            >
-              <option value="bank">Bank or card</option>
-              <option value="investment">Investment</option>
-            </select>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <Modal title={`Nickname ${account.original}`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(() => setNicknameAction({ id: account.id, nickname }), onClose);
+        }}
+      >
+        <label>
+          <span className="label">Nickname</span>
+          <input
+            className="field"
+            maxLength={60}
+            autoComplete="off"
+            placeholder={account.original}
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+          />
+        </label>
+        <p className="mt-2 text-sm text-soft">
+          Leave it empty to use the original name.
+          {!account.bank && " Uploads still recognize the original."}
+        </p>
+        <button className="button mt-4" disabled={busy}>
+          Save
+        </button>
+      </form>
+    </Modal>
   );
 }
 

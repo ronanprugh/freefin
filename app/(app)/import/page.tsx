@@ -20,7 +20,13 @@ export default async function ImportPage() {
         </Link>
         .
       </p>
-      <ImportForm accounts={accounts.map((a) => a.name)} />
+      <ImportForm
+        accounts={accounts.map((a) => ({
+          name: a.original,
+          nickname: a.nickname,
+          synced: a.bank !== null,
+        }))}
+      />
     </div>
   );
 }

@@ -75,6 +75,14 @@ bank accounts can't be used in scheduled tasks (checked December 2026).
 like an upload, so one importer serves both. `/transactions/sync` would need a
 second way to apply changes, and a cursor that can get out of step.
 
+**Synced and uploaded accounts never mix.** Each account at a linked bank gets its
+own account here, filled only by Plaid. Uploads fill only the others, so a file's
+rows for a synced account are left out. Joining the two was confusing. Linking a
+bank again finds its earlier accounts by bank and last digits.
+
+**A nickname is kept beside the original name.** Uploads look for the name in the
+file, so replacing it would create a second account next time.
+
 **A sync decides uncertain matches itself.** It only pairs a new row with one that
 the bank no longer lists. If the amount differs, it goes to Review with the old
 category.

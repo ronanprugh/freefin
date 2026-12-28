@@ -3,7 +3,7 @@ import Link from "next/link";
 import { signOutAction } from "@/app/actions";
 import { BankSync } from "@/components/bank-sync";
 import {
-  AccountKinds,
+  AccountList,
   CategoryManager,
   DeleteData,
   ThemePicker,
@@ -59,10 +59,10 @@ export default async function SettingsPage() {
         <section>
           <h2>Accounts</h2>
           <p className="mt-1 text-soft">
-            Trades and reinvestments in an investment account don&apos;t count
-            as spending.
+            Synced accounts fill through Plaid, the rest from CSV uploads.
+            Trades in an investment account don&apos;t count as spending.
           </p>
-          <AccountKinds accounts={accounts} />
+          <AccountList accounts={accounts} />
         </section>
       )}
       <section>

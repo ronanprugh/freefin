@@ -1,8 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { accounts, splits, transactions, undoLog, uploads } from "@/db/schema";
 import { classify } from "@/lib/classify";
+import { findAccount } from "@/lib/import/accounts";
 import {
   coverage,
   ignoreRewording,
@@ -17,15 +18,27 @@ import {
   loadContext,
   openQuestion,
   refreshGuesses,
+  UserError,
 } from "@/lib/server/transactions";
 import { GUESSES, type AccountKind, type IncomingRow } from "@/lib/types";
 
-async function loadExisting(q: Scope, lock = false): Promise<ExistingTxn[]> {
+/** Uploads and bank syncs never see each other's transactions. */
+async function loadExisting(
+  q: Scope,
+  synced: boolean,
+  lock = false,
+): Promise<ExistingTxn[]> {
   const query = q.db
     .select({ t: transactions, account: accounts.name })
     .from(transactions)
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-    .where(mine(q, transactions))
+    .where(
+      mine(
+        q,
+        transactions,
+        synced ? isNotNull(accounts.bank) : isNull(accounts.bank),
+      ),
+    )
     .orderBy(transactions.id);
   const rows = await (lock ? query.for("update", { of: transactions }) : query);
   return rows.map(({ t, account }) => ({
@@ -41,6 +54,27 @@ async function loadExisting(q: Scope, lock = false): Promise<ExistingTxn[]> {
     status: t.status,
     missing: t.reviewReason === "missing",
   }));
+}
+
+/** Finds the account each uploaded row means, by its name or nickname. */
+async function matchAccounts(
+  q: Scope,
+  rows: IncomingRow[],
+): Promise<IncomingRow[]> {
+  const list = (
+    await q.db.select().from(accounts).where(mine(q, accounts))
+  ).map((a) => ({ ...a, synced: a.bank !== null }));
+  const names = new Map(
+    [...new Set(rows.map((r) => r.account))].map((name) => {
+      const found = findAccount(list, name);
+      if (found?.synced)
+        throw new UserError(
+          `${name} syncs through Plaid, so a file can't add to it.`,
+        );
+      return [name, found?.name ?? name];
+    }),
+  );
+  return rows.map((r) => ({ ...r, account: names.get(r.account)! }));
 }
 
 /** Changes whenever the outcome of the upload would. */
@@ -63,9 +97,10 @@ export interface ImportPreview {
 
 export async function previewImport(
   q: Scope,
-  rows: IncomingRow[],
+  uploaded: IncomingRow[],
 ): Promise<ImportPreview> {
-  const existing = await loadExisting(q);
+  const rows = await matchAccounts(q, uploaded);
+  const existing = await loadExisting(q, false);
   const plan = planImport(existing, rows);
   const byId = new Map(existing.map((t) => [t.id, t]));
   const describe = (id: string) => {
@@ -104,19 +139,19 @@ export async function commitImport(
     flagMissing: boolean;
   },
 ) {
-  const { rows } = input;
   return inTransaction(q, async (tx) => {
     // One upload at a time, so two tabs can't add the same rows twice.
     await tx.db.execute(
       sql`select pg_advisory_xact_lock(7201, hashtext(${tx.userId}))`,
     );
-    const existing = await loadExisting(tx, true);
+    const sync = input.digest === null;
+    const rows = sync ? input.rows : await matchAccounts(tx, input.rows);
+    const existing = await loadExisting(tx, sync, true);
     const first = planImport(existing, rows);
     if (input.digest !== null && digest(first) !== input.digest)
       throw new StalePreviewError("Transactions changed since the preview.");
     const byId = new Map(existing.map((t) => [t.id, t]));
     const covers = coverage(rows);
-    const sync = input.digest === null;
     const plan = sync
       ? ignoreRewording(first, (m) => {
           const [old, now] = [byId.get(m.id)!, rows[m.row]];

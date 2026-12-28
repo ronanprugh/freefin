@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, lt } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
   accounts,
@@ -76,13 +76,23 @@ export const loadCategories = cache(async (): Promise<CategoryView[]> => {
     .orderBy(categories.sort, categories.name);
 });
 
+const shown = sql<string>`coalesce(${accounts.nickname}, ${accounts.name})`;
+
 export async function loadAccounts() {
   const q = await requireUser();
   return q.db
-    .select({ id: accounts.id, name: accounts.name, kind: accounts.kind })
+    .select({
+      id: accounts.id,
+      name: shown,
+      original: accounts.name,
+      nickname: accounts.nickname,
+      bank: accounts.bank,
+      mask: accounts.mask,
+      kind: accounts.kind,
+    })
     .from(accounts)
     .where(mine(q, accounts))
-    .orderBy(accounts.name);
+    .orderBy(shown);
 }
 
 export async function loadShell() {
@@ -139,7 +149,7 @@ export async function loadTxns(
   const rows = await q.db
     .select({
       t: transactions,
-      account: accounts.name,
+      account: shown,
       kind: accounts.kind,
       name: merchantNames.name,
     })
@@ -178,6 +188,12 @@ export async function loadTxns(
         )
     : [];
   const byTxn = Map.groupBy(parts, (p) => p.s.transactionId);
+  // A changed row remembers its account by the original name.
+  const renamed = new Map(
+    rows.some((r) => r.t.previous?.account)
+      ? (await loadAccounts()).map((a) => [a.original, a.name])
+      : [],
+  );
   return rows.map(({ t, account, kind, name }) => ({
     id: t.id,
     date: t.date,
@@ -189,7 +205,10 @@ export async function loadTxns(
     categoryId: askedTooLongAgo(t) ? UNCATEGORIZED : t.categoryId,
     source: t.categorySource,
     reviewReason: askedTooLongAgo(t) ? null : t.reviewReason,
-    previous: t.previous,
+    previous: t.previous && {
+      ...t.previous,
+      account: renamed.get(t.previous.account ?? "") ?? t.previous.account,
+    },
     bankCategory: t.bankCategory,
     note: t.note,
     pending: t.status === "pending",

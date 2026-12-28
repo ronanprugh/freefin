@@ -62,7 +62,17 @@ export const accounts = pgTable(
   {
     id: text("id").primaryKey(),
     userId: userId(),
+    /** The bank's or the file's name for it. Uploads are matched by this. */
     name: text("name").notNull(),
+    /** The user's own name for it, shown instead. */
+    nickname: text("nickname"),
+    /**
+     * The bank that fills it through Plaid. Null for an uploaded account. It
+     * stays after unlinking, so that linking again finds the same account.
+     */
+    bank: text("bank"),
+    /** The last digits of a synced account's number. */
+    mask: text("mask"),
     /** Trades inside an investment account are not spending. */
     kind: text("kind").$type<AccountKind>().notNull().default("bank"),
     createdAt,
@@ -149,7 +159,11 @@ export const transactions = pgTable(
       columns: [t.userId, t.categoryId],
       foreignColumns: [categories.userId, categories.id],
     }),
-    uniqueIndex("transactions_external_idx").on(t.userId, t.externalId),
+    uniqueIndex("transactions_external_idx").on(
+      t.userId,
+      t.accountId,
+      t.externalId,
+    ),
     index("transactions_date_idx").on(t.userId, t.date),
     index("transactions_account_idx").on(t.accountId, t.date),
     index("transactions_merchant_idx").on(t.userId, t.merchantKey),
@@ -252,7 +266,7 @@ export const bankLinks = pgTable(
   ],
 );
 
-/** An account at a linked bank, and the account here that it fills. */
+/** An account at a linked bank, and its own account here. */
 export const bankAccounts = pgTable(
   "bank_accounts",
   {

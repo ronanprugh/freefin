@@ -9,12 +9,12 @@ import {
   splits,
   transactions,
   undoLog,
-  bankAccounts,
   bankLinks,
   plaidKeys,
   uploads,
 } from "@/db/schema";
 import { classify, ruleMatches } from "@/lib/classify";
+import { findAccount } from "@/lib/import/accounts";
 import { askedTooLongAgo } from "@/lib/server/review";
 import { inTransaction, mine, type Scope } from "@/lib/server/scope";
 import { ownTransfers } from "@/lib/transfers";
@@ -342,9 +342,8 @@ async function resort(
       .where(mine(q, transactions))
   ).map(({ t, kind }) => ({ ...t, investment: kind === "investment" }));
   const own = await q.db
-    .select({ id: accounts.id, name: accounts.name, mask: bankAccounts.mask })
+    .select({ id: accounts.id, name: accounts.name, mask: accounts.mask })
     .from(accounts)
-    .leftJoin(bankAccounts, eq(bankAccounts.accountId, accounts.id))
     .where(mine(q, accounts));
   // Every row is looked at, whoever sorted it, since either side may be new.
   const paired = ownTransfers(
@@ -664,6 +663,24 @@ export async function deleteTransactions(q: Scope) {
 }
 
 // Accounts
+
+/** An empty nickname goes back to the original name. */
+export async function setNickname(q: Scope, id: string, text: string) {
+  const list = (
+    await q.db.select().from(accounts).where(mine(q, accounts))
+  ).map((a) => ({ ...a, synced: a.bank !== null }));
+  const account = list.find((a) => a.id === id);
+  if (!account) throw new UserError("That account doesn't exist.");
+  const nickname = text && text !== account.name ? text : null;
+  // Uploads look accounts up by either name, so both must be unique.
+  const others = list.filter((a) => a.id !== id);
+  if (nickname && findAccount(others, nickname))
+    throw new UserError("Another account already has that name.");
+  await q.db
+    .update(accounts)
+    .set({ nickname })
+    .where(mine(q, accounts, eq(accounts.id, id)));
+}
 
 export async function setAccountKind(q: Scope, id: string, kind: AccountKind) {
   return inTransaction(q, async (tx) => {

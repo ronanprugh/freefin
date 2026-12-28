@@ -371,6 +371,17 @@ export async function setAccountKindAction(input: unknown) {
   );
 }
 
+export async function setNicknameAction(input: unknown) {
+  return run(
+    z.object({ id, nickname: z.string().trim().max(60) }),
+    input,
+    async (q, v) => {
+      await store.setNickname(q, v.id, v.nickname);
+      return done("Account renamed.");
+    },
+  );
+}
+
 export async function createCategoryAction(input: unknown) {
   return run(
     z.object({ name, kind: z.enum(["expense", "income", "transfer"]) }),
@@ -497,7 +508,7 @@ export async function chooseBankAccountsAction(input: unknown) {
     z.object({
       linkId: id,
       choices: z
-        .array(z.object({ id, target: id, since: day }))
+        .array(z.object({ id, include: z.boolean(), since: day }))
         .min(1)
         .max(100),
     }),

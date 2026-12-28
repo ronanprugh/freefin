@@ -4,6 +4,7 @@ import { openEmbedded, type DB } from "@/db";
 import * as t from "@/db/schema";
 import * as banks from "./bank-sync";
 import { OWNER_ID } from "./credentials";
+import type { IncomingRow } from "@/lib/types";
 import { commitImport, previewImport } from "./imports";
 import type { Scope } from "./scope";
 import * as store from "./transactions";
@@ -80,17 +81,17 @@ const all = () =>
 const named = async (merchant: string) =>
   (await all()).filter((r) => r.merchant === merchant);
 const linked = async (
-  target = "new",
+  target: "new" | "skip" = "new",
   since = "2026-12-01",
-  investments = "skip",
+  investments: "new" | "skip" = "skip",
 ) => {
   await banks.saveKeys(q, keys);
   const id = await banks.finishLink(q, "public-1", "Sample Bank");
   const found = await db.select().from(t.bankAccounts);
   const of = (plaidId: string) => found.find((a) => a.plaidId === plaidId)!.id;
   await banks.chooseAccounts(q, id, [
-    { id: of("chk"), target, since },
-    { id: of("inv"), target: investments, since },
+    { id: of("chk"), include: target === "new", since },
+    { id: of("inv"), include: investments === "new", since },
   ]);
   return id;
 };
@@ -223,36 +224,115 @@ it("asks once about a charge the bank removed", async () => {
   expect((await named("Harbor Books"))[0].reviewReason).not.toBe("missing");
 });
 
-it("joins an uploaded account without adding anything twice", async () => {
-  const rows = [
-    {
-      account: "Checking",
-      externalId: "csv-1",
-      date: "2026-12-20",
-      amountCents: -1250,
-      description: "HARBOR BOOKS",
-      merchant: "Harbor Books",
-      bankCategory: null,
-      status: "posted" as const,
-    },
-  ];
-  const { digest } = await previewImport(q, rows);
-  await commitImport(q, {
+const upload = async (rows: Partial<IncomingRow>[]) => {
+  const full = rows.map((r) => ({
+    account: "Checking",
+    externalId: "a",
+    date: "2026-12-20",
+    amountCents: -1250,
+    description: "HARBOR BOOKS",
+    merchant: "Harbor Books",
+    bankCategory: null,
+    status: "posted" as const,
+    ...r,
+  }));
+  const { digest } = await previewImport(q, full);
+  return commitImport(q, {
     fileName: "x.csv",
-    rows,
+    rows: full,
     digest,
     differentRows: [],
     flagMissing: true,
   });
-  const [books] = await all();
+};
+
+it("keeps uploaded and synced accounts apart", async () => {
+  // The same name, the same charge and even the same bank ID.
+  await upload([{}]);
+  const id = await linked();
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 3, missing: 0 });
+  const list = await db.select().from(t.accounts);
+  expect(list).toHaveLength(2);
+  const synced = list.find((a) => a.bank)!;
+  expect(synced).toMatchObject({
+    name: "Checking 1111",
+    bank: "Sample Bank",
+    mask: "1111",
+  });
+  expect(await named("Harbor Books")).toHaveLength(2);
+
+  // Each only ever updates its own.
+  expect(await upload([{}])).toMatchObject({ added: 0, unchanged: 1 });
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0, missing: 0 });
+  await expect(upload([{ account: "Checking 1111" }])).rejects.toThrow(/Plaid/);
+  await store.setNickname(q, synced.id, "Bills");
+  await expect(upload([{ account: "bills" }])).rejects.toThrow(/Plaid/);
+  expect(await all()).toHaveLength(4);
+});
+
+it("carries on in the same account when a bank is linked again", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  const [before] = await db.select().from(t.accounts);
+  await store.setNickname(q, before.id, "Bills");
+  const [books] = await named("Harbor Books");
   await store.setCategory(q, [books.id], "gifts");
-  const [checking] = await db.select().from(t.accounts);
-  const id = await linked(checking.id, "2026-12-13");
-  expect(await banks.syncLink(q, id)).toMatchObject({ added: 2, changed: 0 });
-  expect(await named("Harbor Books")).toMatchObject([
-    { id: books.id, categoryId: "gifts", externalId: "a" },
+  await banks.unlink(q, id);
+  await expect(upload([{ account: "Checking" }])).rejects.toThrow(/Plaid/);
+
+  // Plaid gives everything new ids.
+  shared = shared.map((a) => ({ ...a, account_id: "chk2" })).slice(0, 1);
+  feed = feed.map((r) => ({ ...r, id: `${r.id}2`, account: "chk2" }));
+  const again = await banks.finishLink(q, "public-2", "Sample Bank");
+  const [found] = (await banks.loadBanks(q)).links[0].accounts;
+  // A week before the newest one here.
+  expect(found).toMatchObject({
+    state: "new",
+    nickname: "Bills",
+    since: "2026-12-20",
+  });
+  await banks.chooseAccounts(q, again, [
+    { id: found.id, include: true, since: found.since },
   ]);
+  expect(await banks.syncLink(q, again)).toMatchObject({
+    added: 0,
+    missing: 0,
+  });
   expect(await db.select().from(t.accounts)).toHaveLength(1);
+  expect(await named("Harbor Books")).toMatchObject([
+    { id: books.id, categoryId: "gifts", externalId: "a2" },
+  ]);
+});
+
+it("finds the same account after leaving it out for a while", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  const [a] = (await banks.loadBanks(q)).links[0].accounts.filter(
+    (x) => x.state === "in",
+  );
+  for (const include of [false, true])
+    await banks.chooseAccounts(q, id, [{ id: a.id, include, since: a.since }]);
+  expect(await db.select().from(t.accounts)).toHaveLength(1);
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0 });
+});
+
+it("nicknames an account without breaking uploads", async () => {
+  await upload([{}, { account: "Card", externalId: "z" }]);
+  const list = await db.select().from(t.accounts);
+  const checking = list.find((a) => a.name === "Checking")!;
+  const nickname = async () =>
+    (
+      await db.select().from(t.accounts).where(eq(t.accounts.id, checking.id))
+    )[0].nickname;
+  await store.setNickname(q, checking.id, "Everyday");
+  expect(await upload([{}])).toMatchObject({ added: 0, unchanged: 1 });
+  expect(await upload([{ account: "everyday" }])).toMatchObject({ added: 0 });
+  await expect(store.setNickname(q, checking.id, "card")).rejects.toThrow(
+    /already/,
+  );
+  expect(await nickname()).toBe("Everyday");
+  await store.setNickname(q, checking.id, "");
+  expect(await nickname()).toBeNull();
 });
 
 it("imports nothing from before the start date", async () => {
@@ -360,7 +440,7 @@ it("keeps users apart, and one failure doesn't stop the rest", async () => {
     .where(and(eq(t.bankAccounts.plaidId, "chk")));
   await expect(
     banks.chooseAccounts(other, mineId, [
-      { id: account.id, target: "new", since: "2026-12-01" },
+      { id: account.id, include: true, since: "2026-12-01" },
     ]),
   ).rejects.toThrow();
   expect((await banks.loadBanks(other)).links).toEqual([]);

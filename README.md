@@ -48,6 +48,9 @@ arrive every morning. The app has no Plaid keys of its own.
 2. Each user opens Settings, adds their Plaid client ID and production secret, and
    links a bank.
 
+Linked accounts only take transactions from Plaid, and other accounts only from CSV
+uploads.
+
 Keep `ENCRYPTION_KEY` for as long as banks are linked. Without it they must all be
 linked again. To try Plaid's test banks, run the app locally and choose them when
 adding your keys.

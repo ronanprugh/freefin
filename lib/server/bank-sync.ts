@@ -197,7 +197,7 @@ export async function reconnect(q: Scope, linkId: string) {
     .update(bankLinks)
     .set({ problem: null })
     .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
-  // Whether any account still needs the user to say where it goes.
+  // Whether the user still has to say if any account should be imported.
   const [open] = await q.db
     .select({ id: bankAccounts.id })
     .from(bankAccounts)
@@ -216,9 +216,37 @@ export async function reconnect(q: Scope, linkId: string) {
 
 export interface AccountChoice {
   id: string;
-  /** "new", "skip", or the id of an account that already exists here. */
-  target: string;
+  /** False leaves the account out. */
+  include: boolean;
   since: string;
+}
+
+type Own = Pick<
+  typeof accounts.$inferSelect,
+  "id" | "name" | "nickname" | "bank" | "mask"
+>;
+type AtBank = Pick<
+  typeof bankAccounts.$inferSelect,
+  "name" | "mask" | "accountId"
+>;
+
+/**
+ * The account here that this one filled before it was unlinked or left out.
+ * Plaid's own ids change with every link. Uploaded accounts never match.
+ */
+function earlierAccount<T extends Own>(
+  own: T[],
+  bank: string,
+  a: AtBank,
+  taken: ReadonlySet<string | null>,
+): T | undefined {
+  const found = own.filter(
+    (o) =>
+      o.bank === bank &&
+      !taken.has(o.id) &&
+      (a.mask ? o.mask === a.mask : !o.mask && o.name === a.name),
+  );
+  return found.length > 1 ? found.find((o) => o.name === a.name) : found[0];
 }
 
 export async function chooseAccounts(
@@ -227,6 +255,7 @@ export async function chooseAccounts(
   choices: AccountChoice[],
 ) {
   await inTransaction(q, async (tx) => {
+    const link = await oneLink(tx, linkId);
     const own = await tx.db.select().from(accounts).where(mine(tx, accounts));
     const linked = await tx.db
       .select()
@@ -235,50 +264,47 @@ export async function chooseAccounts(
     const here = new Map(
       linked.filter((a) => a.linkId === linkId).map((a) => [a.id, a]),
     );
-    const taken = new Set(
-      linked.filter((a) => a.linkId !== linkId).map((a) => a.accountId),
+    const taken = new Set(linked.map((a) => a.accountId));
+    const names = new Set(
+      own.flatMap((a) =>
+        [a.name, a.nickname].flatMap((n) => (n ? [n.toLowerCase()] : [])),
+      ),
     );
-    const names = new Set(own.map((a) => a.name));
-    // Cleared first, so two accounts can trade places.
-    await tx.db
-      .update(bankAccounts)
-      .set({ accountId: null })
-      .where(mine(tx, bankAccounts, eq(bankAccounts.linkId, linkId)));
+
+    const create = async (a: typeof bankAccounts.$inferSelect) => {
+      const base = a.mask ? `${a.name} ${a.mask}` : a.name;
+      let name = names.has(a.name.toLowerCase()) ? base : a.name;
+      for (let n = 2; names.has(name.toLowerCase()); n++)
+        name = `${base} (${n})`;
+      names.add(name.toLowerCase());
+      const id = crypto.randomUUID();
+      await tx.db.insert(accounts).values({
+        id,
+        userId: tx.userId,
+        name,
+        bank: link.name,
+        mask: a.mask,
+        kind: a.investment ? "investment" : "bank",
+      });
+      return id;
+    };
 
     for (const c of choices) {
       const a = here.get(c.id);
       if (!a) throw new UserError("That account isn't linked anymore.");
-      const skipped = c.target === "skip";
-      let accountId: string | null = null;
-      if (c.target === "new") {
-        const base = a.mask ? `${a.name} ${a.mask}` : a.name;
-        let name = names.has(a.name) ? base : a.name;
-        for (let n = 2; names.has(name); n++) name = `${base} (${n})`;
-        names.add(name);
-        accountId = crypto.randomUUID();
-        await tx.db.insert(accounts).values({
-          id: accountId,
-          userId: tx.userId,
-          name,
-          kind: a.investment ? "investment" : "bank",
-        });
-      } else if (!skipped) {
-        if (!own.some((o) => o.id === c.target))
-          throw new UserError("That account doesn't exist.");
-        if (taken.has(c.target))
-          throw new UserError(
-            "Two bank accounts can't fill the same account here.",
-          );
-        accountId = c.target;
-        taken.add(accountId);
-      }
+      const accountId = !c.include
+        ? null
+        : (a.accountId ??
+          earlierAccount(own, link.name, a, taken)?.id ??
+          (await create(a)));
+      taken.add(accountId);
       const same = accountId === a.accountId && c.since === a.since;
       await tx.db
         .update(bankAccounts)
         .set({
           accountId,
-          skipped,
-          since: skipped ? null : c.since,
+          skipped: !c.include,
+          since: c.include ? c.since : null,
           chosenAt: same ? a.chosenAt : new Date(),
         })
         .where(mine(tx, bankAccounts, eq(bankAccounts.id, a.id)));
@@ -313,6 +339,9 @@ const LOOK_BACK_DAYS = 30;
 /** Plaid can deliver older history for days after linking. */
 const SETTLING_DAYS = 7;
 const DAY_MS = 86_400_000;
+/** Linking again overlaps what's here, so late charges aren't missed. */
+const OVERLAP_DAYS = 7;
+const NEW_ACCOUNT_DAYS = 90;
 
 export interface SyncResult {
   added: number;
@@ -455,13 +484,14 @@ export interface BanksView {
       id: string;
       name: string;
       mask: string | null;
-      accountId: string | null;
-      skipped: boolean;
-      since: string | null;
+      nickname: string | null;
+      /** Imported here, left out, or not decided yet. */
+      state: "in" | "out" | "new";
+      /** The start date, or a sensible one to suggest. */
+      since: string;
+      count: number;
     }[];
   }[];
-  /** Accounts here, with how many transactions each has and the newest day. */
-  own: { id: string; name: string; latest: string | null; count: number }[];
   today: string;
 }
 
@@ -478,15 +508,23 @@ export async function loadBanks(q: Scope): Promise<BanksView> {
       .select({
         id: accounts.id,
         name: accounts.name,
+        nickname: accounts.nickname,
+        bank: accounts.bank,
+        mask: accounts.mask,
         latest: max(transactions.date),
         count: count(transactions.id),
       })
       .from(accounts)
       .leftJoin(transactions, eq(transactions.accountId, accounts.id))
       .where(mine(q, accounts))
-      .groupBy(accounts.id, accounts.name)
-      .orderBy(accounts.name),
+      .groupBy(accounts.id),
   ]);
+  const today = currentDay();
+  const taken = new Set(linked.map((a) => a.accountId));
+  // New accounts start with the others, so totals cover the same time.
+  const [first = addDays(today, -NEW_ACCOUNT_DAYS)] = linked
+    .flatMap((a) => a.since ?? [])
+    .sort();
   const when = new Intl.DateTimeFormat("en-US", {
     timeZone: process.env.APP_TIMEZONE || "America/Chicago",
     month: "short",
@@ -511,16 +549,23 @@ export async function loadBanks(q: Scope): Promise<BanksView> {
       synced: l.syncedAt && when.format(l.syncedAt),
       accounts: linked
         .filter((a) => a.linkId === l.id)
-        .map(({ id, name, mask, accountId, skipped, since }) => ({
-          id,
-          name,
-          mask,
-          accountId,
-          skipped,
-          since,
-        })),
+        .map((a) => {
+          const here = a.accountId
+            ? own.find((o) => o.id === a.accountId)
+            : earlierAccount(own, l.name, a, taken);
+          return {
+            id: a.id,
+            name: a.name,
+            mask: a.mask,
+            nickname: here?.nickname ?? null,
+            state: a.accountId ? "in" : a.skipped ? "out" : "new",
+            since:
+              a.since ??
+              (here?.latest ? addDays(here.latest, -OVERLAP_DAYS) : first),
+            count: here?.count ?? 0,
+          };
+        }),
     })),
-    own,
-    today: currentDay(),
+    today,
   };
 }

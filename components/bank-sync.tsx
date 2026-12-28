@@ -118,14 +118,13 @@ export function BankSync({ banks }: { banks: BanksView }) {
               <BankRow
                 key={l.id}
                 bank={l}
-                own={banks.own}
                 busy={busy}
                 onSync={() => save(() => syncBankAction(l.id))}
                 onSignIn={() =>
                   openPlaid({ linkId: l.id }, () =>
                     save(
                       () => reconnectBankAction(l.id),
-                      // Anything newly shared still needs a place to go.
+                      // Anything newly shared still needs a yes or no.
                       (undecided) => undecided && setChoosing(l.id),
                     ),
                   )
@@ -185,7 +184,7 @@ export function BankSync({ banks }: { banks: BanksView }) {
         <ChooseAccounts
           key={chosenBank.id}
           bank={chosenBank}
-          banks={banks}
+          today={banks.today}
           onClose={() => setChoosing(null)}
         />
       )}
@@ -196,7 +195,8 @@ export function BankSync({ banks }: { banks: BanksView }) {
         >
           <p>
             Plaid loses access to this bank and it stops syncing. Transactions
-            already here stay. Linking it again uses another connection.
+            already here stay. Linking it again carries on in the same accounts,
+            but uses another connection.
           </p>
           <button
             className="button mt-4"
@@ -218,7 +218,6 @@ export function BankSync({ banks }: { banks: BanksView }) {
 
 function BankRow({
   bank,
-  own,
   busy,
   onSync,
   onSignIn,
@@ -227,7 +226,6 @@ function BankRow({
   onUnlink,
 }: {
   bank: Bank;
-  own: BanksView["own"];
   busy: boolean;
   onSync: () => void;
   onSignIn: () => void;
@@ -235,8 +233,8 @@ function BankRow({
   onChoose: () => void;
   onUnlink: () => void;
 }) {
-  const active = bank.accounts.filter((a) => a.accountId);
-  const undecided = bank.accounts.filter((a) => !a.accountId && !a.skipped);
+  const active = bank.accounts.filter((a) => a.state === "in");
+  const undecided = bank.accounts.filter((a) => a.state === "new");
   return (
     <li className="py-4">
       <h3 className="font-semibold break-words">{bank.name}</h3>
@@ -245,38 +243,29 @@ function BankRow({
           (bank.synced ? `Last synced ${bank.synced}` : "Not synced yet")}
       </p>
       <ul className="mt-2 mb-4 divide-y divide-line border-y border-line">
-        {bank.accounts.map((a) => {
-          const here = own.find((o) => o.id === a.accountId);
-          return (
-            <li
-              key={a.id}
-              className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+        {bank.accounts.map((a) => (
+          <li
+            key={a.id}
+            className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+          >
+            <span className="min-w-0 break-words">
+              <AccountName {...a} />
+            </span>
+            <span
+              className={
+                a.state === "new" ? "text-ask" : "text-soft tabular-nums"
+              }
             >
-              <span className="min-w-0 break-words">
-                {a.name}{" "}
-                {a.mask && (
-                  <span className="text-soft">ending in {a.mask}</span>
-                )}
-                {here && here.name !== a.name && (
-                  <span className="text-soft">, saved as {here.name}</span>
-                )}
-              </span>
-              <span
-                className={
-                  here || a.skipped ? "text-soft tabular-nums" : "text-ask"
-                }
-              >
-                {here
-                  ? here.count
-                    ? `${here.count.toLocaleString("en-US")} ${here.count === 1 ? "transaction" : "transactions"}`
-                    : `None since ${formatDate(a.since!)}`
-                  : a.skipped
-                    ? "Not imported"
-                    : "Choose where it goes"}
-              </span>
-            </li>
-          );
-        })}
+              {a.state === "new"
+                ? "Not imported yet"
+                : a.state === "out"
+                  ? "Not imported"
+                  : a.count
+                    ? `${a.count.toLocaleString("en-US")} ${a.count === 1 ? "transaction" : "transactions"}`
+                    : `None since ${formatDate(a.since)}`}
+            </span>
+          </li>
+        ))}
       </ul>
       <div className="mt-2 flex flex-wrap gap-3">
         {bank.needsSignIn ? (
@@ -415,40 +404,24 @@ function KeysForm({
   );
 }
 
-/** Overlaps what's already here, so late and pending charges aren't missed. */
-const OVERLAP_DAYS = 7;
-const NEW_ACCOUNT_DAYS = 90;
-
 function ChooseAccounts({
   bank,
-  banks,
+  today,
   onClose,
 }: {
   bank: Bank;
-  banks: BanksView;
+  today: string;
   onClose: () => void;
 }) {
   const [busy, save] = useSave();
-  const startFor = (target: string) => {
-    const latest = banks.own.find((o) => o.id === target)?.latest;
-    if (latest) return addDays(latest, -OVERLAP_DAYS);
-    // Otherwise as far back as the other accounts, so totals cover the same time.
-    const starts = banks.links
-      .flatMap((l) => l.accounts.map((a) => a.since))
-      .filter((d) => d !== null)
-      .sort();
-    return starts[0] ?? addDays(banks.today, -NEW_ACCOUNT_DAYS);
-  };
   const [choices, setChoices] = useState(() =>
-    bank.accounts.map((a) => {
-      const twin = banks.own.find(
-        (o) => o.name.toLowerCase() === a.name.toLowerCase(),
-      );
-      const target = a.skipped ? "skip" : (a.accountId ?? twin?.id ?? "");
-      return { id: a.id, target, since: a.since ?? startFor(target) };
-    }),
+    bank.accounts.map((a) => ({
+      id: a.id,
+      include: a.state !== "out",
+      since: a.since,
+    })),
   );
-  const change = (id: string, next: { target?: string; since?: string }) =>
+  const change = (id: string, next: { include?: boolean; since?: string }) =>
     setChoices((all) => all.map((c) => (c.id === id ? { ...c, ...next } : c)));
   return (
     <Modal title={`${bank.name} accounts`} onClose={onClose}>
@@ -459,65 +432,39 @@ function ChooseAccounts({
             () => chooseBankAccountsAction({ linkId: bank.id, choices }),
             () => {
               onClose();
-              if (choices.some((c) => c.target !== "skip"))
+              if (choices.some((c) => c.include))
                 save(() => syncBankAction(bank.id));
             },
           );
         }}
       >
-        <p>
-          If you&apos;ve already uploaded an account, pick it here so nothing is
-          added twice.
-        </p>
-        <ul className="mt-4 grid gap-5">
+        <p>Choose what to import. You can nickname accounts in Settings.</p>
+        <ul className="mt-3 divide-y divide-line">
           {bank.accounts.map((a) => {
             const c = choices.find((x) => x.id === a.id)!;
-            const others = choices
-              .filter((x) => x.id !== a.id)
-              .map((x) => x.target);
             return (
-              <li key={a.id}>
-                <label>
-                  <span className="label">
-                    {a.name}
-                    {a.mask && ` ending in ${a.mask}`}
-                  </span>
-                  <select
-                    className="field"
-                    required
-                    value={c.target}
+              <li key={a.id} className="py-3">
+                <label className="flex min-h-11 items-center gap-3 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={c.include}
                     onChange={(e) =>
-                      change(a.id, {
-                        target: e.target.value,
-                        since: startFor(e.target.value),
-                      })
+                      change(a.id, { include: e.target.checked })
                     }
-                  >
-                    <option value="" disabled>
-                      Choose where it goes
-                    </option>
-                    {banks.own.map((o) => (
-                      <option
-                        key={o.id}
-                        value={o.id}
-                        disabled={others.includes(o.id)}
-                      >
-                        {o.name}
-                      </option>
-                    ))}
-                    <option value="new">Add as a new account</option>
-                    <option value="skip">Don&apos;t import</option>
-                  </select>
+                  />
+                  <span className="min-w-0 break-words">
+                    <AccountName {...a} />
+                  </span>
                 </label>
-                {c.target && c.target !== "skip" && (
-                  <label className="mt-2 block">
+                {c.include && (
+                  <label className="mt-1 block pl-8">
                     <span className="label">Import from</span>
                     <input
                       className="field"
                       type="date"
                       required
-                      min={addDays(banks.today, -730)}
-                      max={banks.today}
+                      min={addDays(today, -730)}
+                      max={today}
                       value={c.since}
                       onChange={(e) => change(a.id, { since: e.target.value })}
                     />
@@ -527,10 +474,26 @@ function ChooseAccounts({
             );
           })}
         </ul>
-        <button className="button mt-5" disabled={busy}>
+        <button className="button mt-4" disabled={busy}>
           Save and sync
         </button>
       </form>
     </Modal>
+  );
+}
+
+function AccountName({
+  name,
+  nickname,
+  mask,
+}: Pick<Bank["accounts"][number], "name" | "nickname" | "mask">) {
+  const details = [nickname && name, mask && `ending in ${mask}`]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <>
+      {nickname ?? name}{" "}
+      {details && <span className="font-normal text-soft">{details}</span>}
+    </>
   );
 }

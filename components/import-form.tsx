@@ -9,6 +9,11 @@ import {
 } from "@/app/actions";
 import { formatDate } from "@/lib/dates";
 import {
+  findAccount,
+  shownName,
+  type NamedAccount,
+} from "@/lib/import/accounts";
+import {
   guessMapping,
   headerSignature,
   readCsv,
@@ -27,7 +32,7 @@ interface Loaded {
   table: CsvTable;
 }
 
-export function ImportForm({ accounts }: { accounts: string[] }) {
+export function ImportForm({ accounts }: { accounts: NamedAccount[] }) {
   const [busy, save] = useSave();
   const toast = useToast();
   const [file, setFile] = useState<Loaded | null>(null);
@@ -40,10 +45,22 @@ export function ImportForm({ accounts }: { accounts: string[] }) {
     number
   > | null>(null);
 
-  const result = useMemo(
-    () => (file && mapping ? toRows(file.table, mapping, account) : null),
-    [file, mapping, account],
-  );
+  const result = useMemo(() => {
+    if (!file || !mapping) return null;
+    const read = toRows(file.table, mapping, account);
+    // Synced accounts only take transactions from Plaid.
+    const isSynced = (r: IncomingRow) =>
+      findAccount(accounts, r.account)?.synced ?? false;
+    const left = read.rows.filter(isSynced);
+    return {
+      ...read,
+      rows: read.rows.filter((r) => !isSynced(r)),
+      synced: {
+        count: left.length,
+        names: [...new Set(left.map((r) => r.account))],
+      },
+    };
+  }, [file, mapping, account, accounts]);
 
   const open = async (picked: File | undefined) => {
     if (!picked) return;
@@ -177,8 +194,10 @@ function Columns({
   edit: (change: Partial<ColumnMapping>) => void;
   account: string;
   setAccount: (name: string) => void;
-  accounts: string[];
-  result: ReturnType<typeof toRows>;
+  accounts: NamedAccount[];
+  result: ReturnType<typeof toRows> & {
+    synced: { count: number; names: string[] };
+  };
   busy: boolean;
   onCheck: () => void;
 }) {
@@ -204,7 +223,7 @@ function Columns({
       </select>
     </label>
   );
-  const { rows, problems } = result;
+  const { rows, problems, synced } = result;
   return (
     <section className="mt-8">
       <h2>Match the columns</h2>
@@ -272,9 +291,11 @@ function Columns({
               onChange={(e) => setAccount(e.target.value)}
             />
             <datalist id="accounts">
-              {accounts.map((a) => (
-                <option key={a} value={a} />
-              ))}
+              {accounts
+                .filter((a) => !a.synced)
+                .map((a) => (
+                  <option key={a.name} value={shownName(a)} />
+                ))}
             </datalist>
           </label>
         )}
@@ -295,6 +316,13 @@ function Columns({
             ))}
           </ul>
         </>
+      )}
+      {synced.count > 0 && (
+        <p className="mt-4 rounded-lg bg-raised p-4">
+          {synced.count} {synced.count === 1 ? "row is" : "rows are"} left out,
+          because {synced.names.join(", ")}{" "}
+          {synced.names.length === 1 ? "syncs" : "sync"} through Plaid.
+        </p>
       )}
       {problems.length > 0 && (
         <details className="mt-4 rounded-lg bg-ask-ground p-4 text-ask">
