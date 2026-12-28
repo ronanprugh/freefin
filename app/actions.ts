@@ -16,7 +16,13 @@ import {
   uploads,
 } from "@/db/schema";
 import { hasCondition } from "@/lib/classify";
-import { requireOwner, signIn, signOut } from "@/lib/server/auth";
+import { passwordProblem } from "@/lib/password-rules";
+import {
+  changePassword,
+  requireOwner,
+  signIn,
+  signOut,
+} from "@/lib/server/auth";
 import {
   commitImport,
   previewImport,
@@ -73,6 +79,23 @@ export async function signInAction(
   if (typeof password !== "string" || !password || password.length > 500)
     return "Enter your password.";
   const problem = await signIn(password);
+  if (problem) return problem;
+  redirect("/");
+}
+
+/** Checks its own session, because a temporary password may call this. */
+export async function changePasswordAction(
+  _previous: string | null,
+  form: FormData,
+): Promise<string | null> {
+  const read = (key: string) => {
+    const value = form.get(key);
+    return typeof value === "string" ? value : "";
+  };
+  const next = read("next");
+  const problem =
+    passwordProblem(next, read("again")) ??
+    (await changePassword(read("current").slice(0, 500), next));
   if (problem) return problem;
   redirect("/");
 }

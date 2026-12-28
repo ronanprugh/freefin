@@ -47,6 +47,8 @@ upload, unless the bank changes the transaction itself.**
 - The system shall refuse sign-in after 5 failures from one address, or 30
   overall, within 15 minutes.
 - The system shall refuse to serve production traffic with no password set.
+- The user shall be able to change the password, which signs out other devices.
+- The system shall limit a temporary password to choosing a new one.
 - The system shall run locally with no database setup.
 
 **Proof Artifacts:**

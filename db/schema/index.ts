@@ -143,6 +143,19 @@ export const sessions = pgTable("sessions", {
   /** SHA-256 of the cookie token. The token itself is never stored. */
   tokenHash: text("token_hash").primaryKey(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** Which password it was opened with. A new password ends it. */
+  passwordVersion: text("password_version").notNull().default(""),
+});
+
+/** The password chosen in the app. At most one row. */
+export const ownerPassword = pgTable("owner_password", {
+  id: text("id").primaryKey(),
+  hash: text("hash").notNull(),
+  /** Fingerprint of the APP_PASSWORD_HASH this took over from. */
+  replaces: text("replaces").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export const loginFailures = pgTable(

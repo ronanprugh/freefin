@@ -32,8 +32,9 @@ categories, then upload `samples/2-later-upload.csv`. The samples are made up.
 3. Create the tables: `vercel env run -e production -- pnpm db:migrate`.
 4. Choose your password: `pnpm password:set`. This also redeploys.
 
-The app won't let anyone in until step 4 is done. Use the same command to change
-the password. Run step 3 again whenever `db/migrations` changes. Set
+The app won't let anyone in until step 4 is done. After that, change the password
+under Settings. If you forget it, run step 4 again. `pnpm password:temporary`
+sets a short password that only opens the change-password page. Run step 3 again whenever `db/migrations` changes. Set
 `APP_TIMEZONE` if you're not on US Central time.
 
 ## Your data stays out of this repository

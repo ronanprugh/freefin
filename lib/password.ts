@@ -13,6 +13,9 @@ const scrypt = promisify(scryptCallback) as (
   options: ScryptOptions,
 ) => Promise<Buffer>;
 
+/** Marks a hash that only lets the owner choose a new password. */
+export const TEMPORARY = "temporary:";
+
 const N = 32768;
 const R = 8;
 const P = 1;

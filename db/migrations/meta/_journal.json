@@ -15,6 +15,13 @@
       "when": 1798482844455,
       "tag": "0001_starter_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798484012932,
+      "tag": "0002_owner_password",
+      "breakpoints": true
     }
   ]
 }

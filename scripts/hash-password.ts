@@ -1,7 +1,14 @@
-/** Prints the value for APP_PASSWORD_HASH. The password is never displayed. */
+/**
+ * Prints the value for APP_PASSWORD_HASH. The password is never displayed.
+ * With --temporary it may be short, and only opens the change-password page.
+ */
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
-import { hashPassword } from "../lib/password";
+import { hashPassword, TEMPORARY } from "../lib/password";
+import { MIN_PASSWORD } from "../lib/password-rules";
+
+const temporary = process.argv.includes("--temporary");
+const least = temporary ? 8 : MIN_PASSWORD;
 
 // Prompts go to stderr so that stdout holds only the result, ready to pipe.
 const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
@@ -21,11 +28,16 @@ async function ask(label: string): Promise<string> {
 }
 
 async function main() {
-  const password = await ask("New password (at least 12 characters): ");
-  if (password.length < 12) throw new Error("Use at least 12 characters.");
+  const password = await ask(
+    `${temporary ? "Temporary" : "New"} password (at least ${least} characters): `,
+  );
+  if (password.length < least)
+    throw new Error(`Use at least ${least} characters.`);
   if ((await ask("Same password again: ")) !== password)
     throw new Error("Those didn't match. Nothing was created.");
-  process.stdout.write(`${await hashPassword(password)}\n`);
+  process.stdout.write(
+    `${temporary ? TEMPORARY : ""}${await hashPassword(password)}\n`,
+  );
 }
 
 main()

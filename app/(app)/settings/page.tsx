@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { signOutAction } from "@/app/actions";
 import { CategoryManager, DeleteEverything } from "@/components/settings";
 import { requireOwner, signInSkipped } from "@/lib/server/auth";
@@ -39,9 +40,17 @@ export default async function SettingsPage() {
           Sign-in is off because this is a local copy with no password set.
         </p>
       ) : (
-        <form action={signOutAction}>
-          <button className="button-quiet">Sign out</button>
-        </form>
+        <section>
+          <h2>Password</h2>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Link className="button-quiet" href="/password">
+              Change password
+            </Link>
+            <form action={signOutAction}>
+              <button className="button-quiet">Sign out</button>
+            </form>
+          </div>
+        </section>
       )}
     </div>
   );

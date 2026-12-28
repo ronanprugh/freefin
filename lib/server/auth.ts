@@ -1,12 +1,18 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, lt } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { getDb } from "@/db";
+import { getDb, type DB } from "@/db";
 import { loginFailures, sessions } from "@/db/schema";
-import { verifyPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import {
+  currentCredential,
+  saveChosenPassword,
+  sha256,
+  type Credential,
+} from "./credentials";
 
 const production = process.env.NODE_ENV === "production";
 // The __Host- prefix makes browsers insist on HTTPS and this exact host.
@@ -16,39 +22,49 @@ const WINDOW_MS = 15 * 60_000;
 const MAX_PER_ADDRESS = 5;
 const MAX_TOTAL = 30;
 
-const hash = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
-
 /** Only on a developer's machine, and only until a password is set. */
 export const signInSkipped = () =>
   !production && !process.env.APP_PASSWORD_HASH;
 
-export const isSignedIn = cache(async (): Promise<boolean> => {
-  if (signInSkipped()) return true;
+export type SignInState = "out" | "temporary" | "in";
+
+export const signInState = cache(async (): Promise<SignInState> => {
+  if (signInSkipped()) return "in";
   const token = (await cookies()).get(COOKIE)?.value;
-  if (!token) return false;
+  if (!token) return "out";
   const db = await getDb();
+  const credential = await currentCredential(db);
+  if (!credential) return "out";
   const [row] = await db
     .select({ hash: sessions.tokenHash })
     .from(sessions)
     .where(
       and(
-        eq(sessions.tokenHash, hash(token)),
+        eq(sessions.tokenHash, sha256(token)),
+        eq(sessions.passwordVersion, credential.version),
         gt(sessions.expiresAt, new Date()),
       ),
     );
-  return Boolean(row);
+  if (!row) return "out";
+  return credential.temporary ? "temporary" : "in";
 });
+
+/** False for a temporary password, which must not reach any data. */
+export const isSignedIn = async () => (await signInState()) === "in";
 
 /** Call first in every page, action and route that touches data. */
 export async function requireOwner(): Promise<void> {
-  if (!(await isSignedIn())) redirect("/login");
+  const state = await signInState();
+  if (state === "out") redirect("/login");
+  if (state === "temporary") redirect("/password");
 }
 
-export async function signIn(password: string): Promise<string | null> {
-  const stored = process.env.APP_PASSWORD_HASH;
-  if (!stored) return "No password is set up for this app yet.";
-  const db = await getDb();
+/** Checks a password under the attempt limits. Returns what went wrong. */
+async function checkPassword(
+  db: DB,
+  password: string,
+  credential: Credential,
+): Promise<string | null> {
   const address =
     (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
@@ -68,23 +84,58 @@ export async function signIn(password: string): Promise<string | null> {
   if (mine.n > MAX_PER_ADDRESS || all.n > MAX_TOTAL)
     return "Too many attempts. Wait 15 minutes, then try again.";
 
-  if (!(await verifyPassword(password, stored)))
+  if (!(await verifyPassword(password, credential.hash)))
     return "That password isn't right.";
-
   await db.delete(loginFailures).where(eq(loginFailures.id, attempt.id));
+  return null;
+}
+
+async function openSession(db: DB, passwordVersion: string): Promise<void> {
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   const token = randomBytes(32).toString("base64url");
-  const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await db
     .insert(sessions)
-    .values({ tokenHash: hash(token), expiresAt: expires });
+    .values({ tokenHash: sha256(token), expiresAt, passwordVersion });
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     secure: production,
     sameSite: "lax",
     path: "/",
-    expires,
+    expires: expiresAt,
   });
+}
+
+export async function signIn(password: string): Promise<string | null> {
+  const db = await getDb();
+  const credential = await currentCredential(db);
+  if (!credential) return "No password is set up for this app yet.";
+  const problem = await checkPassword(db, password, credential);
+  if (problem) return problem;
+  await openSession(db, credential.version);
+  return null;
+}
+
+/** The current password is needed unless a temporary one was just used. */
+export async function changePassword(
+  current: string,
+  next: string,
+): Promise<string | null> {
+  const state = await signInState();
+  if (signInSkipped() || state === "out") redirect("/login");
+  const db = await getDb();
+  const credential = await currentCredential(db);
+  if (!credential) redirect("/login");
+  if (!credential.temporary) {
+    const problem = await checkPassword(db, current, credential);
+    if (problem) return problem;
+  }
+  if (await verifyPassword(next, credential.hash))
+    return "Choose a password you aren't already using.";
+  await saveChosenPassword(db, await hashPassword(next));
+  await db.delete(sessions);
+  const changed = await currentCredential(db);
+  if (changed) await openSession(db, changed.version);
   return null;
 }
 
@@ -93,7 +144,7 @@ export async function signOut(): Promise<void> {
   const token = jar.get(COOKIE)?.value;
   if (token) {
     const db = await getDb();
-    await db.delete(sessions).where(eq(sessions.tokenHash, hash(token)));
+    await db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)));
   }
   jar.delete({ name: COOKIE, path: "/", secure: production });
 }
