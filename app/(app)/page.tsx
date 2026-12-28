@@ -77,7 +77,7 @@ export default async function SpendingPage({
               </p>
               <p className="mt-4 font-semibold tabular-nums">
                 <Link
-                  href={`/income?year=${month.slice(0, 4)}`}
+                  href={`/income?month=${month}`}
                   className="underline underline-offset-4"
                 >
                   {formatWhole(s.earned)} income

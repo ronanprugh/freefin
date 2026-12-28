@@ -12,8 +12,8 @@ import {
   undoLog,
   users,
 } from "@/db/schema";
-import { addMonths, daysInMonth } from "@/lib/dates";
-import { incomeYear } from "@/lib/income";
+import { addMonths, daysInMonth, isMonth } from "@/lib/dates";
+import { incomeFor } from "@/lib/income";
 import { investmentYear } from "@/lib/investments";
 import { requireUser } from "@/lib/server/auth";
 import {
@@ -253,23 +253,40 @@ export async function loadInvestments(asked: unknown) {
   };
 }
 
-/** One year of income: the year asked for, or the newest with transactions. */
-export async function loadIncome(asked: unknown) {
+/**
+ * Income for the year or month asked for. Otherwise this month, or the newest
+ * one with transactions.
+ */
+export async function loadIncome(asked: { month?: unknown; year?: unknown }) {
   const [txns, list] = await Promise.all([loadTxns(), loadCategories()]);
   if (!txns.length) return null;
-  const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
-  const year = years.find((y) => y === asked) ?? years[years.length - 1];
-  const at = years.indexOf(year);
   const now = currentDay().slice(0, 7);
+  // Newest first.
+  const newest = txns[0].date.slice(0, 7);
+  const oldest = txns[txns.length - 1].date.slice(0, 7);
+  const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
+  const year = years.find((y) => y === asked.year);
+  const month =
+    isMonth(asked.month) && asked.month <= now
+      ? asked.month
+      : newest < now
+        ? newest
+        : now;
+  const at = years.indexOf(year ?? "");
   return {
-    year,
-    before: years[at - 1],
-    after: years[at + 1],
-    current: now.startsWith(year),
-    view: incomeYear(
+    ...(year
+      ? { year, month: null, before: years[at - 1], after: years[at + 1] }
+      : {
+          year: month.slice(0, 4),
+          month,
+          before: month > oldest ? addMonths(month, -1) : undefined,
+          after: month < now ? addMonths(month, 1) : undefined,
+        }),
+    now,
+    view: incomeFor(
       txns.map((t) => ({ ...t, categorySource: t.source })),
       list,
-      year,
+      year ?? month,
       now,
     ),
   };

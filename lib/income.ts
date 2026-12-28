@@ -1,4 +1,4 @@
-import { daysApart } from "@/lib/dates";
+import { addMonths, daysApart } from "@/lib/dates";
 import { flows, type SpendTxn } from "@/lib/spending";
 import { INVESTMENT_INCOME, type CategoryKind } from "@/lib/types";
 
@@ -129,16 +129,15 @@ const isWaiting = (t: IncomeTxn) =>
   !t.investment &&
   (t.categorySource === "none" || t.categorySource === "personal");
 
-/** Everything the Income page shows for one year. */
-export function incomeYear(
+/** Everything the Income page shows for a year ("2026") or month ("2026-12"). */
+export function incomeFor(
   all: IncomeTxn[],
   categories: { id: string; name: string; kind: CategoryKind }[],
-  year: string,
+  period: string,
   thisMonth: string,
 ) {
   const kinds = new Map(categories.map((c) => [c.id, c.kind]));
   const names = new Map(categories.map((c) => [c.id, c.name]));
-  const inYear = all.filter((t) => t.date.startsWith(year));
   // One bank writes "ACME PAYROLL" and another only "ACME" for the same job.
   const employers = new Set(
     all
@@ -147,7 +146,7 @@ export function incomeYear(
   );
   const typeOf = (t: IncomeTxn) =>
     employers.has(payerName(t.label).toLowerCase()) ? PAYCHECKS : incomeType(t);
-  const income = inYear.flatMap((t) =>
+  const everything = all.flatMap((t) =>
     flows([t], kinds)
       .filter((f) => f.earned !== 0)
       .map((f) => ({
@@ -161,32 +160,32 @@ export function incomeYear(
             : (names.get(f.categoryId) ?? "Other income"),
       })),
   );
-  const total = sum(income);
+  const income = everything.filter((x) => x.date.startsWith(period));
 
   // Months before the first transaction would drag the average down.
-  const start = all.reduce(
-    (first, t) => (t.date < first ? t.date : first),
-    "9999",
-  );
-  const months = Array.from(
-    { length: 12 },
-    (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`,
-  )
-    .filter((m) => m <= thisMonth)
+  const start = all
+    .reduce((first, t) => (t.date < first ? t.date : first), "9999-12")
+    .slice(0, 7);
+  const oneMonth = period.length > 4;
+  const last = oneMonth ? period : `${period}-12`;
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(last, i - 11))
+    .filter((m) => m <= thisMonth && (!oneMonth || m >= start || m === period))
     .map((month) => {
-      const list = income.filter((x) => x.date.startsWith(month));
+      const list = everything.filter((x) => x.date.startsWith(month));
       const pay = sum(list.filter((x) => x.type === PAYCHECKS));
       return { month, pay, other: sum(list) - pay };
     });
+  // A single month is compared with the ones before it.
   const full = months.filter(
-    (m) => m.month < thisMonth && m.month >= start.slice(0, 7),
+    (m) => m.month < thisMonth && m.month >= start && m.month !== period,
   );
-  const waiting = inYear.filter(isWaiting);
+  const waiting = all.filter((t) => t.date.startsWith(period) && isWaiting(t));
   return {
-    total,
+    total: sum(income),
     average: full.length
       ? Math.round(full.reduce((n, m) => n + m.pay + m.other, 0) / full.length)
       : null,
+    /** The year's months, or up to a year ending with the month asked for. */
     months,
     types: [...Map.groupBy(income, (x) => x.type)]
       .map(([name, list]) => ({
@@ -195,8 +194,13 @@ export function incomeYear(
         sources: sources(list),
       }))
       .sort(byCents),
-    invested: inYear
-      .filter((t) => t.investment && t.categoryId === INVESTMENT_INCOME)
+    invested: all
+      .filter(
+        (t) =>
+          t.investment &&
+          t.categoryId === INVESTMENT_INCOME &&
+          t.date.startsWith(period),
+      )
       .reduce((n, t) => n + t.amountCents, 0),
     waiting: {
       count: waiting.length,

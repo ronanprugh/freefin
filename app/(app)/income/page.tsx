@@ -21,11 +21,10 @@ const short = (cents: number) => `$${compact.format(cents / 100)}`;
 export default async function IncomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireUser();
-  const { year: asked } = await searchParams;
-  const data = await loadIncome(asked);
+  const data = await loadIncome(await searchParams);
   if (!data)
     return (
       <div className="page">
@@ -39,10 +38,15 @@ export default async function IncomePage({
       </div>
     );
 
-  const { view: v, year, before, after, current } = data;
-  const peak = Math.max(...v.months.map((m) => m.pay + m.other), 1);
-  const mixed =
-    v.months.some((m) => m.pay > 0) && v.months.some((m) => m.other > 0);
+  const { view: v, year, month, before, after, now } = data;
+  const unit = month ? "month" : "year";
+  const when = month ? formatMonth(month) : year;
+  const current = now.startsWith(month ?? year);
+  const search = (name: string) =>
+    `/transactions?${new URLSearchParams({ q: name, ...(month && { month }) })}`;
+  const chart = v.months.some((m) => m.pay + m.other > 0) && (
+    <MonthChart months={v.months} selected={month} />
+  );
   const { waiting } = v;
   const shown = waiting.sources.slice(0, SHOWN);
   const hidden = waiting.cents - shown.reduce((n, w) => n + w.cents, 0);
@@ -53,16 +57,39 @@ export default async function IncomePage({
         <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
           <div className="flex min-h-11 items-center justify-between gap-2">
             <h1 className="!text-xl">
-              Income in {year}
+              Income in {when}
               {current && " so far"}
             </h1>
             <div className="flex gap-1">
               {before && (
-                <YearLink year={before} label="Previous year" sign="←" />
+                <Step
+                  href={`/income?${unit}=${before}`}
+                  label={`Previous ${unit}`}
+                  sign="←"
+                />
               )}
-              {after && <YearLink year={after} label="Next year" sign="→" />}
+              {after && (
+                <Step
+                  href={`/income?${unit}=${after}`}
+                  label={`Next ${unit}`}
+                  sign="→"
+                />
+              )}
             </div>
           </div>
+          <nav aria-label="Period" className="mt-1 flex gap-5">
+            <PeriodLink
+              href={
+                now.startsWith(year) ? "/income" : `/income?month=${year}-12`
+              }
+              current={month !== null}
+            >
+              Month
+            </PeriodLink>
+            <PeriodLink href={`/income?year=${year}`} current={month === null}>
+              Year
+            </PeriodLink>
+          </nav>
           <div className="mt-2 flex flex-wrap items-end gap-x-12 gap-y-5">
             <div className="grow">
               <p className="text-5xl font-bold tracking-tight tabular-nums">
@@ -75,7 +102,9 @@ export default async function IncomePage({
                 <span className="block text-2xl font-bold tabular-nums">
                   {formatWhole(v.average)}
                 </span>
-                in an average full month
+                {month
+                  ? "average of earlier months"
+                  : "in an average full month"}
               </p>
             )}
           </div>
@@ -98,7 +127,7 @@ export default async function IncomePage({
               {shown.map((w) => (
                 <li key={w.name}>
                   <Link
-                    href={`/transactions?q=${encodeURIComponent(w.name)}`}
+                    href={search(w.name)}
                     className="-mx-2 flex min-h-11 items-center justify-between gap-4 rounded-lg px-2 hover:bg-ground"
                   >
                     <span className="min-w-0 break-words underline underline-offset-4">
@@ -121,62 +150,15 @@ export default async function IncomePage({
           </section>
         )}
 
-        {v.total > 0 && (
-          <section>
-            <h2>Month by month</h2>
-            {mixed && (
-              <p className="mt-1 flex flex-wrap gap-x-5 text-sm text-soft">
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="size-2.5 rounded-xs bg-bar" />
-                  Paychecks
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="size-2.5 rounded-xs bg-soft" />
-                  Everything else
-                </span>
-              </p>
-            )}
-            <ol className="mt-4 flex">
-              {v.months.map((m) => (
-                <li
-                  key={m.month}
-                  className="min-w-0 flex-1 text-center text-[10px] tabular-nums sm:text-xs"
-                  title={`${formatMonth(m.month)}: ${formatCents(m.pay)} in paychecks, ${formatCents(m.other)} from everything else`}
-                >
-                  <span className="sr-only">
-                    {formatMonth(m.month)}: {formatWhole(m.pay)} in paychecks,{" "}
-                    {formatWhole(m.other)} from everything else
-                  </span>
-                  <span
-                    aria-hidden
-                    className="flex flex-col items-center justify-end gap-0.5 border-b border-soft"
-                    style={{ height: CHART + 20 }}
-                  >
-                    {m.pay + m.other > 0 && short(m.pay + m.other)}
-                    {m.other > 0 && (
-                      <span
-                        className="w-3/4 max-w-10 rounded-t bg-soft"
-                        style={{ height: (m.other / peak) * CHART }}
-                      />
-                    )}
-                    {m.pay > 0 && (
-                      <span
-                        className={`w-3/4 max-w-10 bg-bar ${m.other > 0 ? "" : "rounded-t"}`}
-                        style={{ height: (m.pay / peak) * CHART }}
-                      />
-                    )}
-                  </span>
-                  <span aria-hidden>{formatMonthShort(m.month)}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
+        {!month && chart}
 
         <section>
           <h2>Where it came from</h2>
           {v.types.length === 0 && (
-            <p className="mt-3 text-soft">No income sorted in {year}.</p>
+            <p className="mt-3 text-soft">
+              No income in {when}
+              {current && " yet"}.
+            </p>
           )}
           {v.types.map((type) => (
             <div key={type.name} className="mt-4">
@@ -190,7 +172,12 @@ export default async function IncomePage({
               </h3>
               <ul className="divide-y divide-line">
                 {type.sources.map((s) => (
-                  <SourceRow key={s.name} {...s} />
+                  <SourceRow
+                    key={`${when}|${s.name}`}
+                    {...s}
+                    href={search(s.name)}
+                    open={month !== null && s.payments.length > 1}
+                  />
                 ))}
               </ul>
             </div>
@@ -209,12 +196,85 @@ export default async function IncomePage({
             </p>
           )}
         </section>
+
+        {month && chart}
       </div>
     </>
   );
 }
 
-function SourceRow({ name, cents, typical, payments }: Source) {
+function MonthChart({
+  months,
+  selected,
+}: {
+  months: { month: string; pay: number; other: number }[];
+  selected: string | null;
+}) {
+  const peak = Math.max(...months.map((m) => m.pay + m.other), 1);
+  const mixed =
+    months.some((m) => m.pay > 0) && months.some((m) => m.other > 0);
+  return (
+    <section>
+      <h2>Month by month</h2>
+      {mixed && (
+        <p className="mt-1 flex flex-wrap gap-x-5 text-sm text-soft">
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2.5 rounded-xs bg-bar" />
+            Paychecks
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2.5 rounded-xs bg-soft" />
+            Everything else
+          </span>
+        </p>
+      )}
+      <ol className="mt-4 flex">
+        {months.map((m) => (
+          <li key={m.month} className="min-w-0 flex-1">
+            <Link
+              href={`/income?month=${m.month}`}
+              aria-current={m.month === selected ? "true" : undefined}
+              aria-label={`${formatMonth(m.month)}: ${formatWhole(m.pay)} in paychecks, ${formatWhole(m.other)} from everything else`}
+              title={`${formatMonth(m.month)}: ${formatCents(m.pay)} in paychecks, ${formatCents(m.other)} from everything else`}
+              className="group block rounded-t-lg text-center text-[10px] tabular-nums hover:bg-raised sm:text-xs"
+            >
+              <span
+                className="flex flex-col items-center justify-end gap-0.5 border-b border-soft"
+                style={{ height: CHART + 20 }}
+              >
+                {m.pay + m.other > 0 && short(m.pay + m.other)}
+                {m.other > 0 && (
+                  <span
+                    className="w-3/4 max-w-10 rounded-t bg-soft"
+                    style={{ height: (m.other / peak) * CHART }}
+                  />
+                )}
+                {m.pay > 0 && (
+                  <span
+                    className={`w-3/4 max-w-10 bg-bar ${m.other > 0 ? "" : "rounded-t"}`}
+                    style={{ height: (m.pay / peak) * CHART }}
+                  />
+                )}
+              </span>
+              <span className="mt-1 inline-block rounded px-1 py-0.5 group-aria-[current=true]:bg-fill group-aria-[current=true]:font-bold group-aria-[current=true]:text-on-fill">
+                {formatMonthShort(m.month)}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function SourceRow({
+  name,
+  cents,
+  typical,
+  payments,
+  href,
+  open,
+}: Source & { href: string; open: boolean }) {
   const [last, first] = [payments[0], payments[payments.length - 1]];
   const about = [
     payments.length > 1
@@ -226,7 +286,7 @@ function SourceRow({ name, cents, typical, payments }: Source) {
     .join(" · ");
   return (
     <li>
-      <details className="group">
+      <details className="group" open={open}>
         <summary className="-mx-2 flex min-h-14 list-none items-center gap-3 rounded-lg px-2 py-2 hover:bg-raised [&::-webkit-details-marker]:hidden">
           <ChevronDown
             aria-hidden
@@ -258,7 +318,7 @@ function SourceRow({ name, cents, typical, payments }: Source) {
           ))}
           <li>
             <Link
-              href={`/transactions?q=${encodeURIComponent(name)}`}
+              href={href}
               className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
             >
               See or change these transactions
@@ -270,14 +330,30 @@ function SourceRow({ name, cents, typical, payments }: Source) {
   );
 }
 
-function YearLink(props: { year: string; label: string; sign: string }) {
+function Step(props: { href: string; label: string; sign: string }) {
   return (
     <Link
-      href={`/income?year=${props.year}`}
+      href={props.href}
       aria-label={props.label}
       className="grid size-11 place-items-center rounded-lg text-xl hover:bg-black/10"
     >
       {props.sign}
+    </Link>
+  );
+}
+
+function PeriodLink(props: {
+  href: string;
+  current: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={props.href}
+      aria-current={props.current ? "true" : undefined}
+      className="flex min-h-11 items-center decoration-2 underline-offset-6 hover:underline aria-[current=true]:font-bold aria-[current=true]:underline"
+    >
+      {props.children}
     </Link>
   );
 }

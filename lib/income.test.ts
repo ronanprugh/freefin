@@ -1,4 +1,4 @@
-import { incomeType, incomeYear, payerName, type IncomeTxn } from "./income";
+import { incomeType, incomeFor, payerName, type IncomeTxn } from "./income";
 import type { CategoryKind } from "./types";
 
 const categories: { id: string; name: string; kind: CategoryKind }[] = [
@@ -20,7 +20,7 @@ const t = (over: Partial<IncomeTxn>): IncomeTxn => ({
   ...over,
 });
 const year = (list: IncomeTxn[]) =>
-  incomeYear(list, categories, "2026", "2026-04");
+  incomeFor(list, categories, "2026", "2026-04");
 
 it.each([
   ["ACME WIDGETS PAYROLL PPD ID: 1234567890", "Acme Widgets"],
@@ -146,4 +146,30 @@ it("counts only the income part of a split", () => {
     }),
   ]);
   expect(v.total).toBe(150000);
+});
+
+it("breaks down a single month against the ones before it", () => {
+  const v = incomeFor(
+    [
+      t({ date: "2025-12-19", amountCents: 100000 }),
+      t({ date: "2026-01-16", amountCents: 300000 }),
+      t({ date: "2026-02-13" }),
+      t({ date: "2026-02-20", categorySource: "none", categoryId: "x" }),
+      t({ date: "2026-03-13" }),
+    ],
+    categories,
+    "2026-02",
+    "2026-04",
+  );
+  expect(v).toMatchObject({
+    total: 200000,
+    average: 200000,
+    waiting: { count: 1 },
+  });
+  expect(v.types[0].sources[0].payments).toHaveLength(1);
+  expect(v.months.map((m) => m.month)).toEqual([
+    "2025-12",
+    "2026-01",
+    "2026-02",
+  ]);
 });
