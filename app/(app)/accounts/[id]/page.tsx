@@ -1,0 +1,98 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { BalanceChart } from "@/components/balance-chart";
+import { pageOf, Pages } from "@/components/pages";
+import { TxnList } from "@/components/txn-list";
+import { formatDate } from "@/lib/dates";
+import { formatCents } from "@/lib/money";
+import { requireUser } from "@/lib/server/auth";
+import { loadBalances, loadCategories, loadTxns } from "@/lib/server/queries";
+
+export const metadata: Metadata = { title: "Account" };
+
+export default async function AccountPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
+  await requireUser();
+  const { id } = await params;
+  const [accounts, txns, categories, asked] = await Promise.all([
+    loadBalances(),
+    loadTxns({ accountId: id }),
+    loadCategories(),
+    searchParams,
+  ]);
+  const account = accounts.find((a) => a.id === id);
+  if (!account) notFound();
+  const last = account.balances.at(-1);
+  const { page, pages, items } = pageOf(txns, asked.page);
+
+  return (
+    <>
+      <section className="bg-band text-band-ink">
+        <div className="page">
+          <Link
+            href="/accounts"
+            className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+          >
+            All accounts
+          </Link>
+          <h1 className="mt-1 !text-xl break-words">{account.name}</h1>
+          <p className="text-sm break-words">
+            {[
+              account.nickname && account.original,
+              account.bank ?? "CSV uploads",
+              account.mask && `ending in ${account.mask}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {last ? (
+            <>
+              <p className="mt-3 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
+                {formatCents(last.cents)}
+              </p>
+              <p className="mt-1">
+                {account.owed && last.cents < 0 && "Owed as of "}
+                {!(account.owed && last.cents < 0) && "Balance as of "}
+                {formatDate(last.day)}
+                {!account.live && ". It no longer syncs."}
+              </p>
+              <div className="mt-6">
+                <BalanceChart points={account.balances} label="Balance" />
+              </div>
+            </>
+          ) : (
+            <p className="mt-3">
+              {account.live
+                ? "Its balance comes with the next sync."
+                : "Only accounts that sync through Plaid have a balance."}
+            </p>
+          )}
+        </div>
+      </section>
+      <div className="page">
+        <h2>Transactions</h2>
+        {txns.length ? (
+          <TxnList
+            key={page}
+            txns={items}
+            total={txns.length}
+            categories={categories}
+          />
+        ) : (
+          <p className="mt-3 text-soft">None yet.</p>
+        )}
+        <Pages
+          page={page}
+          pages={pages}
+          link={(n) => `/accounts/${account.id}?page=${n}`}
+        />
+      </div>
+    </>
+  );
+}

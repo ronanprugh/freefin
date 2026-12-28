@@ -80,6 +80,12 @@ own account here, filled only by Plaid. Uploads fill only the others, so a file'
 rows for a synced account are left out. Joining the two was confusing. Linking a
 bank again finds its earlier accounts by bank and last digits.
 
+**Balances are kept once a day, and never worked out.** Every sync already asks Plaid
+for the account list, which includes balances, so they cost nothing extra. History
+starts at the first sync: past investment values can't be rebuilt from transactions.
+Uploaded accounts have no balance and stay out of net worth. An unlinked account
+counts up to its last balance and no further.
+
 **A nickname is kept beside the original name.** Uploads look for the name in the
 file, so replacing it would create a second account next time.
 

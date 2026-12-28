@@ -547,3 +547,51 @@ it("can delete a bank's accounts and transactions when unlinking", async () => {
   ]);
   expect(await all()).toHaveLength(1);
 });
+
+it("keeps one balance a day, with cards as money owed", async () => {
+  const [chk] = shared;
+  const card = {
+    account_id: "inv",
+    name: "Card",
+    mask: "2222",
+    type: "credit",
+  };
+  const now = (checking: number | null, owed: number, code = "USD") => {
+    shared = [
+      { ...chk, balances: { current: checking, iso_currency_code: "USD" } },
+      { ...card, balances: { current: owed, iso_currency_code: code } },
+    ];
+  };
+  const saved = async () =>
+    (await db.select().from(t.balances))
+      .map((b) => [b.day, b.cents])
+      .sort((x, y) => (`${x}` < `${y}` ? -1 : 1));
+
+  now(100.1, 40.25);
+  const id = await linked("new", "2026-12-01", "new");
+  await banks.syncLink(q, id);
+  now(90, 0);
+  await banks.syncLink(q, id);
+  expect(await saved()).toEqual([
+    ["2026-12-28", 0],
+    ["2026-12-28", 9000],
+  ]);
+  const list = await db.select().from(t.accounts);
+  expect(list.find((a) => a.name === "Card")).toMatchObject({ owed: true });
+  expect(list.find((a) => a.name === "Checking")).toMatchObject({
+    owed: false,
+  });
+
+  // Saved even when transactions can't be read. Unknown amounts are left out.
+  vi.setSystemTime(new Date("2026-12-29T18:00:00Z"));
+  now(null, 12.5);
+  failWith["/transactions/get"] = "INTERNAL_SERVER_ERROR";
+  await expect(banks.syncLink(q, id)).rejects.toThrow();
+  now(null, 99, "EUR");
+  await expect(banks.syncLink(q, id)).rejects.toThrow();
+  expect(await saved()).toHaveLength(3);
+  expect(await saved()).toContainEqual(["2026-12-29", -1250]);
+
+  await banks.unlink(q, id, true);
+  expect(await saved()).toEqual([]);
+});

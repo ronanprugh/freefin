@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BalanceChart } from "@/components/balance-chart";
 import { formatDay, formatMonth, formatMonthShort } from "@/lib/dates";
 import type { Payment } from "@/lib/investments";
 import { formatCents, formatSigned, formatWhole } from "@/lib/money";
@@ -41,7 +42,7 @@ export default async function InvestmentsPage({
       </div>
     );
 
-  const { view: v, year, before, after, current } = data;
+  const { held, value, history, view: v, year, before, after, current } = data;
   const net = v.added - v.taken;
   const top = Math.max(...v.months.map((m) => m.added));
   const bottom = Math.max(...v.months.map((m) => m.taken));
@@ -89,6 +90,16 @@ export default async function InvestmentsPage({
       </section>
 
       <div className="page grid gap-10">
+        {value !== null && (
+          <section>
+            <h2>Value now</h2>
+            <p className="mt-1 mb-4 text-4xl font-bold tracking-tight tabular-nums">
+              {formatWhole(value)}
+            </p>
+            <BalanceChart points={history} label="Investment value" />
+          </section>
+        )}
+
         {top + bottom > 0 && (
           <section>
             <h2>Money in and out</h2>
@@ -225,32 +236,50 @@ export default async function InvestmentsPage({
             <section>
               <h2>Accounts</h2>
               <ul className="mt-2 divide-y divide-line">
-                {v.accounts.map((a) => (
-                  <li key={a.name}>
-                    <Link
-                      href={`/transactions?account=${encodeURIComponent(a.name)}`}
-                      className="-mx-2 flex items-start justify-between gap-4 rounded-lg px-2 py-2.5 hover:bg-raised"
-                    >
-                      <span className="min-w-0">
-                        <span className="block font-semibold break-words">
-                          {a.name}
+                {v.accounts.map((a) => {
+                  const account = held.find((h) => h.name === a.name)!;
+                  const balance = account.balances.at(-1);
+                  return (
+                    <li key={a.name}>
+                      <Link
+                        href={`/accounts/${account.id}`}
+                        className="-mx-2 flex items-start justify-between gap-4 rounded-lg px-2 py-2.5 hover:bg-raised"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-semibold break-words">
+                            {a.name}
+                          </span>
+                          <span className="block text-sm text-soft">
+                            {formatWhole(a.added)} in, {formatWhole(a.taken)}{" "}
+                            out
+                          </span>
+                          <span className="block text-sm text-soft">
+                            {formatWhole(a.income)} income,{" "}
+                            {formatWhole(a.fees)} fees
+                          </span>
                         </span>
-                        <span className="block text-sm text-soft">
-                          {formatWhole(a.income)} income, {formatWhole(a.fees)}{" "}
-                          fees
+                        <span className="shrink-0 text-right tabular-nums">
+                          <span
+                            className={
+                              balance
+                                ? "block font-semibold"
+                                : "block text-soft"
+                            }
+                          >
+                            {balance
+                              ? formatWhole(balance.cents)
+                              : "No balance"}
+                          </span>
+                          {balance && !account.live && (
+                            <span className="block text-sm text-soft">
+                              as of {formatDay(balance.day)}
+                            </span>
+                          )}
                         </span>
-                      </span>
-                      <span className="shrink-0 text-right tabular-nums">
-                        <span className="block font-semibold">
-                          {formatWhole(a.added)} in
-                        </span>
-                        <span className="block text-sm text-soft">
-                          {formatWhole(a.taken)} out
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
             <section>

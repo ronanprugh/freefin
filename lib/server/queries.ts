@@ -1,8 +1,10 @@
 import "server-only";
-import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
   accounts,
+  balances,
+  bankAccounts,
   bankLinks,
   categories,
   merchantNames,
@@ -15,6 +17,7 @@ import {
 import { addMonths, daysInMonth, isMonth } from "@/lib/dates";
 import { incomeFor } from "@/lib/income";
 import { investmentYear } from "@/lib/investments";
+import { totalByDay, totalNow, type Tracked } from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
 import {
   askedTooLongAgo,
@@ -89,10 +92,45 @@ export async function loadAccounts() {
       bank: accounts.bank,
       mask: accounts.mask,
       kind: accounts.kind,
+      owed: accounts.owed,
     })
     .from(accounts)
     .where(mine(q, accounts))
     .orderBy(shown);
+}
+
+export type AccountBalance = Awaited<ReturnType<typeof loadAccounts>>[number] &
+  Tracked;
+
+/** Every account with its balance on each day that has one. */
+export async function loadBalances(): Promise<AccountBalance[]> {
+  const q = await requireUser();
+  const [list, linked, rows] = await Promise.all([
+    loadAccounts(),
+    q.db
+      .select({ id: bankAccounts.accountId })
+      .from(bankAccounts)
+      .where(mine(q, bankAccounts)),
+    q.db
+      .select({
+        accountId: balances.accountId,
+        day: balances.day,
+        cents: balances.cents,
+      })
+      .from(balances)
+      .where(mine(q, balances))
+      .orderBy(asc(balances.day)),
+  ]);
+  const live = new Set(linked.map((a) => a.id));
+  const byAccount = Map.groupBy(rows, (r) => r.accountId);
+  return list.map((a) => ({
+    ...a,
+    live: live.has(a.id),
+    balances: (byAccount.get(a.id) ?? []).map(({ day, cents }) => ({
+      day,
+      cents,
+    })),
+  }));
 }
 
 export async function loadShell() {
@@ -143,6 +181,7 @@ export async function loadTxns(
     before?: string;
     review?: boolean;
     investment?: boolean;
+    accountId?: string;
   } = {},
 ): Promise<TxnView[]> {
   const q = await requireUser();
@@ -170,6 +209,9 @@ export async function loadTxns(
         filter.before ? lt(transactions.date, filter.before) : undefined,
         filter.review ? inReview() : undefined,
         filter.investment ? eq(accounts.kind, "investment") : undefined,
+        filter.accountId
+          ? eq(transactions.accountId, filter.accountId)
+          : undefined,
       ),
     )
     .orderBy(desc(transactions.date), transactions.id);
@@ -251,14 +293,18 @@ export async function loadSpending(month: string) {
 export async function loadInvestments(asked: unknown) {
   const [txns, list] = await Promise.all([
     loadTxns({ investment: true }),
-    loadAccounts(),
+    loadBalances(),
   ]);
   if (!txns.length) return null;
   const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
   const year = years.find((y) => y === asked) ?? years[years.length - 1];
   const at = years.indexOf(year);
   const now = currentDay().slice(0, 7);
+  const held = list.filter((a) => a.kind === "investment");
   return {
+    held,
+    value: totalNow(held),
+    history: totalByDay(held),
     year,
     before: years[at - 1],
     after: years[at + 1],
@@ -266,7 +312,7 @@ export async function loadInvestments(asked: unknown) {
     view: investmentYear(
       txns,
       year,
-      list.filter((a) => a.kind === "investment").map((a) => a.name),
+      held.map((a) => a.name),
       now,
     ),
   };

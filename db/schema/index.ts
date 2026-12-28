@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   date,
   foreignKey,
@@ -75,11 +76,36 @@ export const accounts = pgTable(
     mask: text("mask"),
     /** Trades inside an investment account are not spending. */
     kind: text("kind").$type<AccountKind>().notNull().default("bank"),
+    /** A card or loan: its balance is money owed. */
+    owed: boolean("owed").notNull().default(false),
     createdAt,
   },
   (t) => [
     unique("accounts_user_id_key").on(t.userId, t.id),
     uniqueIndex("accounts_name_idx").on(t.userId, t.name),
+  ],
+);
+
+/** What the bank said an account held, at most once a day. */
+export const balances = pgTable(
+  "balances",
+  {
+    userId: userId(),
+    accountId: text("account_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    /** Negative when owed. */
+    cents: bigint("cents", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "balances_pk",
+      columns: [t.userId, t.accountId, t.day],
+    }),
+    foreignKey({
+      name: "balances_account_fk",
+      columns: [t.userId, t.accountId],
+      foreignColumns: [accounts.userId, accounts.id],
+    }).onDelete("cascade"),
   ],
 );
 

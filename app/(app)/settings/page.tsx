@@ -34,9 +34,14 @@ export default async function SettingsPage() {
     <div className="page grid gap-10">
       <div>
         <h1>Settings</h1>
-        <Link className="button-quiet mt-4 sm:hidden" href="/rules">
-          Rules
-        </Link>
+        <div className="mt-4 flex gap-3 sm:hidden">
+          <Link className="button-quiet" href="/rules">
+            Rules
+          </Link>
+          <Link className="button-quiet" href="/import">
+            Upload
+          </Link>
+        </div>
       </div>
       <section>
         <h2>Appearance</h2>

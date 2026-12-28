@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CategoryFilter } from "@/components/category-select";
+import { pageOf, Pages } from "@/components/pages";
 import { TxnList } from "@/components/txn-list";
 import { addMonths, formatMonth, isMonth } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -13,7 +14,6 @@ import {
 } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Transactions" };
-const PAGE = 100;
 
 export default async function TransactionsPage({
   searchParams,
@@ -49,8 +49,7 @@ export default async function TransactionsPage({
           .toLowerCase()
           .includes(text)),
   );
-  const pages = Math.max(1, Math.ceil(found.length / PAGE));
-  const page = Math.min(pages, Math.max(1, Number.parseInt(get("page")) || 1));
+  const { page, pages, items } = pageOf(found, get("page"));
   const filters = Object.entries({ q, month, category, account }).filter(
     ([, v]) => v,
   );
@@ -118,35 +117,12 @@ export default async function TransactionsPage({
 
       <TxnList
         key={`${page}:${JSON.stringify(filters)}`}
-        txns={found.slice((page - 1) * PAGE, page * PAGE)}
+        txns={items}
         total={found.length}
         categories={categories}
       />
 
-      {pages > 1 && (
-        <nav
-          aria-label="Pages"
-          className="mt-6 flex items-center justify-between"
-        >
-          {page > 1 ? (
-            <Link className="button-quiet" href={link(page - 1)}>
-              Newer
-            </Link>
-          ) : (
-            <span />
-          )}
-          <span className="text-soft">
-            Page {page} of {pages}
-          </span>
-          {page < pages ? (
-            <Link className="button-quiet" href={link(page + 1)}>
-              Older
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      )}
+      <Pages page={page} pages={pages} link={link} />
     </div>
   );
 }

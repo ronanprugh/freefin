@@ -9,6 +9,7 @@ lib/import/       csv.ts reads files, plan.ts compares them with what's stored
 lib/classify.ts   chooses a category
 lib/spending.ts   decides what counts as spending or income
 lib/income.ts     groups income by kind and payer, using spending.ts to count it
+lib/net-worth.ts  adds up balances by day
 lib/import/plaid.ts  turns Plaid's rows into upload rows
 lib/server/       database work and sessions
 db/               schema, migrations, connection

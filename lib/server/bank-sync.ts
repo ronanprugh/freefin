@@ -1,8 +1,18 @@
 import "server-only";
-import { asc, count, eq, inArray, isNull, max, notInArray } from "drizzle-orm";
+import {
+  asc,
+  count,
+  eq,
+  inArray,
+  isNull,
+  max,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import type { DB } from "@/db";
 import {
   accounts,
+  balances,
   bankAccounts,
   bankLinks,
   plaidKeys,
@@ -131,7 +141,6 @@ export async function startLink(
 
 async function refreshAccounts(q: Scope, link: Link, keys: plaid.PlaidLogin) {
   const found = await plaid.getAccounts(keys, tokenOf(q, link));
-  const shared = new Set(found.map((a) => a.account_id));
   for (const a of found) {
     const facts = { name: a.name.slice(0, 80), mask: a.mask?.slice(0, 10) };
     await q.db
@@ -149,7 +158,45 @@ async function refreshAccounts(q: Scope, link: Link, keys: plaid.PlaidLogin) {
         set: facts,
       });
   }
-  return shared;
+  return found;
+}
+
+/** Keeps today's balance of each imported account. A later sync replaces it. */
+async function saveBalances(
+  q: Scope,
+  chosen: { accountId: string; plaidId: string }[],
+  found: Awaited<ReturnType<typeof plaid.getAccounts>>,
+) {
+  for (const { accountId, plaidId } of chosen) {
+    const a = found.find((f) => f.account_id === plaidId);
+    const current = a?.balances?.current;
+    // Money is assumed to be US dollars everywhere.
+    if (
+      !a ||
+      current == null ||
+      (a.balances?.iso_currency_code ?? "USD") !== "USD"
+    )
+      continue;
+    // Plaid gives what is owed on cards and loans as a positive number.
+    const owed = ["credit", "loan"].includes(a.type);
+    const cents = Math.round(current * 100);
+    await q.db
+      .update(accounts)
+      .set({ owed })
+      .where(mine(q, accounts, eq(accounts.id, accountId)));
+    await q.db
+      .insert(balances)
+      .values({
+        userId: q.userId,
+        accountId,
+        day: currentDay(),
+        cents: owed ? 0 - cents : cents,
+      })
+      .onConflictDoUpdate({
+        target: [balances.userId, balances.accountId, balances.day],
+        set: { cents: sql`excluded.cents` },
+      });
+  }
 }
 
 export async function finishLink(
@@ -183,17 +230,18 @@ export async function finishLink(
  */
 export async function reconnect(q: Scope, linkId: string) {
   const link = await oneLink(q, linkId);
-  const shared = await asking(refreshAccounts(q, link, await login(q)));
-  await q.db
-    .delete(bankAccounts)
-    .where(
-      mine(
-        q,
-        bankAccounts,
-        eq(bankAccounts.linkId, linkId),
-        notInArray(bankAccounts.plaidId, [...shared]),
+  const found = await asking(refreshAccounts(q, link, await login(q)));
+  await q.db.delete(bankAccounts).where(
+    mine(
+      q,
+      bankAccounts,
+      eq(bankAccounts.linkId, linkId),
+      notInArray(
+        bankAccounts.plaidId,
+        found.map((a) => a.account_id),
       ),
-    );
+    ),
+  );
   await q.db
     .update(bankLinks)
     .set({ problem: null })
@@ -390,7 +438,7 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
   const link = await oneLink(q, linkId);
   const total: SyncResult = { added: 0, changed: 0, missing: 0 };
   const chosen = await q.db
-    .select({ bank: bankAccounts, name: accounts.name })
+    .select({ bank: bankAccounts, id: accounts.id, name: accounts.name })
     .from(bankAccounts)
     .innerJoin(accounts, eq(accounts.id, bankAccounts.accountId))
     .where(mine(q, bankAccounts, eq(bankAccounts.linkId, linkId)));
@@ -417,7 +465,13 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
   let shared = new Set<string>();
   try {
     // Also picks up accounts that were shared since the last time.
-    shared = await refreshAccounts(q, link, await login(q));
+    const found = await refreshAccounts(q, link, await login(q));
+    shared = new Set(found.map((a) => a.account_id));
+    await saveBalances(
+      q,
+      chosen.map((c) => ({ accountId: c.id, plaidId: c.bank.plaidId })),
+      found,
+    );
     if (chosen.some((c) => !shared.has(c.bank.plaidId)))
       failure = new plaid.PlaidError("ACCESS_NOT_GRANTED");
   } catch (e) {

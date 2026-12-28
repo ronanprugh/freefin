@@ -5,11 +5,12 @@ import { usePathname } from "next/navigation";
 import { undoAction } from "@/app/actions";
 import { useSave } from "./toast";
 
-/** Five links fit on a phone. Income opens from Spending, Rules from Settings. */
-const NOT_ON_PHONES = ["/income", "/rules"];
+/** Five links fit on a phone. Income opens from Spending, the rest from Settings. */
+const NOT_ON_PHONES = ["/income", "/rules", "/import"];
 const LINKS = [
   ["/", "Spending"],
   ["/income", "Income"],
+  ["/accounts", "Accounts"],
   ["/transactions", "Transactions"],
   ["/investments", "Investments"],
   ["/review", "Review"],
@@ -60,7 +61,11 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
             >
               <Link
                 href={href}
-                aria-current={path === href ? "page" : undefined}
+                aria-current={
+                  path === href || path.startsWith(`${href}/`)
+                    ? "page"
+                    : undefined
+                }
                 className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-xs font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-sm:min-h-14 sm:text-sm md:text-base"
               >
                 {label}
