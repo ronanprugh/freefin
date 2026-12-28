@@ -9,6 +9,7 @@ import {
   splits,
   transactions,
   undoLog,
+  bankAccounts,
   bankLinks,
   plaidKeys,
   uploads,
@@ -340,8 +341,16 @@ async function resort(
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .where(mine(q, transactions))
   ).map(({ t, kind }) => ({ ...t, investment: kind === "investment" }));
-  // Both sides are needed to match a transfer, whoever sorted them.
-  const paired = ownTransfers(all.filter((t) => t.reviewReason !== "missing"));
+  const own = await q.db
+    .select({ id: accounts.id, name: accounts.name, mask: bankAccounts.mask })
+    .from(accounts)
+    .leftJoin(bankAccounts, eq(bankAccounts.accountId, accounts.id))
+    .where(mine(q, accounts));
+  // Every row is looked at, whoever sorted it, since either side may be new.
+  const paired = ownTransfers(
+    all.filter((t) => t.reviewReason !== "missing"),
+    own,
+  );
   const rows = all.filter((t) => sources.includes(t.categorySource));
   return rows.flatMap((row) => {
     const next = classify(

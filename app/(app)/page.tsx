@@ -76,7 +76,12 @@ export default async function SpendingPage({
                     : `, ${formatWhole(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than ${inMonth ? "this point in " : ""}${formatMonthShort(before)}`)}
               </p>
               <p className="mt-4 font-semibold tabular-nums">
-                {formatWhole(s.earned)} income
+                <Link
+                  href={`/income?year=${month.slice(0, 4)}`}
+                  className="underline underline-offset-4"
+                >
+                  {formatWhole(s.earned)} income
+                </Link>
               </p>
               {invested.added !== 0 && (
                 <p className="mt-1 tabular-nums">

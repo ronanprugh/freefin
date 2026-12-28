@@ -13,6 +13,7 @@ import {
   users,
 } from "@/db/schema";
 import { addMonths, daysInMonth } from "@/lib/dates";
+import { incomeYear } from "@/lib/income";
 import { investmentYear } from "@/lib/investments";
 import { requireUser } from "@/lib/server/auth";
 import {
@@ -247,6 +248,28 @@ export async function loadInvestments(asked: unknown) {
       txns,
       year,
       list.filter((a) => a.kind === "investment").map((a) => a.name),
+      now,
+    ),
+  };
+}
+
+/** One year of income: the year asked for, or the newest with transactions. */
+export async function loadIncome(asked: unknown) {
+  const [txns, list] = await Promise.all([loadTxns(), loadCategories()]);
+  if (!txns.length) return null;
+  const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
+  const year = years.find((y) => y === asked) ?? years[years.length - 1];
+  const at = years.indexOf(year);
+  const now = currentDay().slice(0, 7);
+  return {
+    year,
+    before: years[at - 1],
+    after: years[at + 1],
+    current: now.startsWith(year),
+    view: incomeYear(
+      txns.map((t) => ({ ...t, categorySource: t.source })),
+      list,
+      year,
       now,
     ),
   };

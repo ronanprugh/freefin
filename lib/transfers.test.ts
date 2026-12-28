@@ -71,3 +71,28 @@ it("recognizes investment withdrawals that the bank calls income", () => {
     found(leg("a", { ...invest, bankCategory: "buy" }), into("b")),
   ).toEqual([]);
 });
+
+describe("one side that names another account", () => {
+  const accounts = [
+    { id: "checking", name: "Checking", mask: "1111" },
+    { id: "ira", name: "Robo IRA", mask: "2222" },
+    { id: "trip", name: "Travel", mask: null },
+  ];
+  const alone = (description: string, over: Partial<TransferLeg> = {}) =>
+    ownTransfers([leg("a", { description, ...over })], accounts).size;
+
+  it.each(["Withdrawal to IRA - 2222", "To Robo IRA", "Transfer from ...2222"])(
+    "is a transfer: %s",
+    (text) => expect(alone(text)).toBe(1),
+  );
+  it.each([
+    "Withdrawal to IRA - 3333",
+    "Withdrawal to IRA - 12222",
+    "To checking 1111",
+    "CHECK # 2222",
+    "To Travel Agency",
+    "Zelle payment to Sam 2222",
+  ])("isn't: %s", (text) => expect(alone(text)).toBe(0));
+  it("isn't when the bank calls it something else", () =>
+    expect(alone("Trip to 2222", { bankCategory: "TRAVEL" })).toBe(0));
+});

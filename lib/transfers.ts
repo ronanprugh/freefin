@@ -13,7 +13,29 @@ export interface TransferLeg {
   bankCategory: string | null;
 }
 
+export interface OwnAccount {
+  id: string;
+  name: string;
+  /** The last four digits, known for linked banks. */
+  mask: string | null;
+}
+
 const MAX_DAYS = 5;
+
+/** "Withdrawal to Robo Roth IRA - 7437", where 7437 is another account here. */
+function namesOwnAccount(t: TransferLeg, accounts: OwnAccount[]): boolean {
+  const other = /\b(?:to|from)\b(.*)/i.exec(t.description)?.[1].toLowerCase();
+  if (!other) return false;
+  return accounts.some(
+    (a) =>
+      a.id !== t.accountId &&
+      ((a.mask !== null &&
+        /^\d{4}$/.test(a.mask) &&
+        new RegExp(`(?<!\\d)${a.mask}(?!\\d)`).test(other)) ||
+        // One word, such as "Travel", could mean anything.
+        (/\S\s+\S/.test(a.name) && other.includes(a.name.toLowerCase()))),
+  );
+}
 
 /**
  * "own" reads like a transfer or card payment. "maybe" is money in that a bank
@@ -33,8 +55,13 @@ function role(t: TransferLeg): "own" | "maybe" | null {
 /**
  * Finds money moved between two of the owner's accounts: equal and opposite
  * amounts a few days apart. Each transaction is used once, closest dates first.
+ * One that names another of the owner's accounts doesn't need its other side,
+ * which can arrive days later.
  */
-export function ownTransfers(txns: TransferLeg[]): Set<string> {
+export function ownTransfers(
+  txns: TransferLeg[],
+  accounts: OwnAccount[] = [],
+): Set<string> {
   const legs = txns.flatMap((t) => {
     const r = role(t);
     return r && t.amountCents ? [{ t, r }] : [];
@@ -70,5 +97,7 @@ export function ownTransfers(txns: TransferLeg[]): Set<string> {
   const used = new Set<string>();
   for (const { ids } of pairs)
     if (!ids.some((id) => used.has(id))) ids.forEach((id) => used.add(id));
+  for (const { t, r } of legs)
+    if (r === "own" && namesOwnAccount(t, accounts)) used.add(t.id);
   return used;
 }

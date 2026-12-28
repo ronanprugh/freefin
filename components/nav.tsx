@@ -5,12 +5,14 @@ import { usePathname } from "next/navigation";
 import { undoAction } from "@/app/actions";
 import { useSave } from "./toast";
 
+/** Five links fit on a phone. Income opens from Spending, Rules from Settings. */
+const NOT_ON_PHONES = ["/income", "/rules"];
 const LINKS = [
   ["/", "Spending"],
+  ["/income", "Income"],
   ["/transactions", "Transactions"],
   ["/investments", "Investments"],
   ["/review", "Review"],
-  // Reached from Settings on a phone, where five links fit.
   ["/rules", "Rules"],
   ["/import", "Upload"],
 ] as const;
@@ -46,18 +48,20 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
         aria-label="Main"
         className="border-line bg-ground max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:border-t max-sm:pb-[env(safe-area-inset-bottom)]"
       >
-        <ul className="mx-auto flex max-w-4xl max-sm:px-1 sm:gap-6 sm:px-6">
+        <ul className="mx-auto flex max-w-4xl max-sm:px-1 sm:gap-4 sm:px-6 md:gap-6">
           {LINKS.map(([href, label]) => (
             <li
               key={href}
               className={
-                href === "/rules" ? "max-sm:hidden" : "max-sm:flex-auto"
+                NOT_ON_PHONES.includes(href)
+                  ? "max-sm:hidden"
+                  : "max-sm:flex-auto"
               }
             >
               <Link
                 href={href}
                 aria-current={path === href ? "page" : undefined}
-                className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-xs font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-sm:min-h-14 sm:text-base"
+                className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-xs font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-sm:min-h-14 sm:text-sm md:text-base"
               >
                 {label}
                 {href === "/review" && review > 0 && (

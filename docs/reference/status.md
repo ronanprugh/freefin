@@ -1,7 +1,7 @@
 # Status
 
 Version 1 is built: sign-in, uploads, rules, Review, transactions, spending,
-export, categories, investments and bank sync through each user's own Plaid keys.
+export, categories, investments, income and bank sync through each user's own Plaid keys.
 
 **Next**
 
