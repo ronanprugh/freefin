@@ -76,6 +76,10 @@ export const formatDate = format({
   day: "numeric",
   year: "numeric",
 });
+const weekday = format({ weekday: "short" });
+/** For a transaction: Dec 28, 2026 (Mon) */
+export const formatTxnDate = (date: string) =>
+  `${formatDate(date)} (${weekday(date)})`;
 const longMonth = format({ month: "long", year: "numeric" });
 const shortMonth = format({ month: "short" });
 export const formatMonth = (month: string) => longMonth(`${month}-01`);

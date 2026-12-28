@@ -7,7 +7,7 @@ import {
   findMappingAction,
   previewImportAction,
 } from "@/app/actions";
-import { formatDate } from "@/lib/dates";
+import { formatTxnDate } from "@/lib/dates";
 import {
   findAccount,
   shownName,
@@ -358,7 +358,7 @@ function RowLine({ row }: { row: IncomingRow }) {
           {row.merchant || row.description}
         </span>
         <span className="block truncate text-sm text-soft">
-          {formatDate(row.date)} · {row.account}
+          {formatTxnDate(row.date)} · {row.account}
         </span>
       </span>
       <span className="font-semibold tabular-nums">
@@ -474,7 +474,7 @@ function Preview({
             {p.missing.map((m) => (
               <li key={m.id} className="flex justify-between gap-4 py-2">
                 <span className="truncate">
-                  {formatDate(m.date)} · {m.label}
+                  {formatTxnDate(m.date)} · {m.label}
                 </span>
                 <span className="font-semibold tabular-nums">
                   {formatSigned(m.amountCents)}
@@ -505,7 +505,7 @@ function Pair({ pair, row }: { pair: PreviewPair; row: IncomingRow }) {
   ) => (
     <div className="flex justify-between gap-4">
       <span className="min-w-0 break-words">
-        <span className="font-semibold">{label}</span> {formatDate(t.date)} ·{" "}
+        <span className="font-semibold">{label}</span> {formatTxnDate(t.date)} ·{" "}
         {text} · {t.account}
       </span>
       <span className="font-semibold tabular-nums">

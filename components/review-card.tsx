@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { reviewAction, setCategoryAction } from "@/app/actions";
-import { formatDate } from "@/lib/dates";
+import { formatTxnDate } from "@/lib/dates";
 import { formatSigned } from "@/lib/money";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
 import { Amount } from "./amount";
@@ -39,7 +39,7 @@ export function ReviewCard({
         <div className="min-w-0">
           <p className="font-semibold break-words">{t.label}</p>
           <p className="text-sm break-words text-soft">
-            {formatDate(t.date)} · {t.account}
+            {formatTxnDate(t.date)} · {t.account}
             {t.description !== t.label && ` · ${t.description}`}
           </p>
         </div>

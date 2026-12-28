@@ -6,7 +6,7 @@ import {
   previewRuleAction,
   saveRuleAction,
 } from "@/app/actions";
-import { formatDay } from "@/lib/dates";
+import { formatTxnDate } from "@/lib/dates";
 import { formatCents, formatSigned, parseAmount } from "@/lib/money";
 import type { CategoryView } from "@/lib/server/queries";
 import type { RuleConditions } from "@/lib/types";
@@ -292,7 +292,7 @@ function RuleEditor({
               {preview.examples.map((e) => (
                 <li key={e.id} className="flex justify-between gap-3">
                   <span className="truncate">
-                    {formatDay(e.date)} · {e.label}
+                    {formatTxnDate(e.date)} · {e.label}
                   </span>
                   <span className="tabular-nums">
                     {formatSigned(e.amountCents)}

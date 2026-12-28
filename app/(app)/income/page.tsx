@@ -1,7 +1,12 @@
 import { ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { formatDay, formatMonth, formatMonthShort } from "@/lib/dates";
+import {
+  formatDay,
+  formatMonth,
+  formatMonthShort,
+  formatTxnDate,
+} from "@/lib/dates";
 import type { Source } from "@/lib/income";
 import { formatCents, formatWhole } from "@/lib/money";
 import { requireUser } from "@/lib/server/auth";
@@ -307,7 +312,7 @@ function SourceRow({
               className="flex justify-between gap-4 py-1.5"
             >
               <span className="min-w-0 break-words">
-                {formatDay(p.date)}
+                {formatTxnDate(p.date)}
                 <span className="text-soft">
                   {" "}
                   to {p.accounts.join(" and ")}

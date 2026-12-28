@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { setCategoryAction } from "@/app/actions";
-import { formatDate } from "@/lib/dates";
+import { formatTxnDate } from "@/lib/dates";
 import type { CategoryView, TxnView } from "@/lib/server/queries";
 import { Amount } from "./amount";
 import { CategoryIcon } from "./category-icon";
@@ -79,7 +79,7 @@ export function TxnList({
 
       {[...days].map(([date, list]) => (
         <section key={date} className="card mt-3">
-          <h2 className="card-head !text-xs">{formatDate(date)}</h2>
+          <h2 className="card-head !text-xs">{formatTxnDate(date)}</h2>
           <ul className="divide-y divide-line">
             {list.map((t) => {
               const row = (

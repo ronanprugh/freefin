@@ -2,7 +2,12 @@ import { ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BalanceChart } from "@/components/balance-chart";
-import { formatDay, formatMonth, formatMonthShort } from "@/lib/dates";
+import {
+  formatDay,
+  formatMonth,
+  formatMonthShort,
+  formatTxnDate,
+} from "@/lib/dates";
 import type { Payment } from "@/lib/investments";
 import { formatCents, formatSigned, formatWhole } from "@/lib/money";
 import { estimateNote } from "@/lib/net-worth";
@@ -300,7 +305,7 @@ export default async function InvestmentsPage({
                         {r.name}
                       </span>
                       <span className="block text-sm break-words text-soft">
-                        {[formatDay(r.date), r.what, r.account]
+                        {[formatTxnDate(r.date), r.what, r.account]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
