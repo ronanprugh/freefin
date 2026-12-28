@@ -57,6 +57,13 @@
       "when": 1798491464040,
       "tag": "0007_bank_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798492695528,
+      "tag": "0008_theme",
+      "breakpoints": true
     }
   ]
 }

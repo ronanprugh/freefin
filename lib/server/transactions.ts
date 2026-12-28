@@ -636,6 +636,24 @@ export async function deleteEverything(q: Scope) {
   });
 }
 
+/** A fresh start that keeps rules, accounts and linked banks. */
+export async function deleteTransactions(q: Scope) {
+  return inTransaction(q, async (tx) => {
+    const gone = await tx.db
+      .delete(transactions)
+      .where(mine(tx, transactions))
+      .returning({ id: transactions.id });
+    for (const table of [undoLog, uploads])
+      await tx.db.delete(table).where(mine(tx, table));
+    // So the next sync goes back to each account's start date.
+    await tx.db
+      .update(bankLinks)
+      .set({ syncedAt: null })
+      .where(mine(tx, bankLinks));
+    return gone.length;
+  });
+}
+
 // Accounts
 
 export async function setAccountKind(q: Scope, id: string, kind: AccountKind) {

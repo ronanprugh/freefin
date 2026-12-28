@@ -1,5 +1,8 @@
 export type CategoryKind = "expense" | "income" | "transfer";
 export type AccountKind = "bank" | "investment";
+/** "system" follows the device. */
+export const THEMES = ["system", "light", "dark"] as const;
+export type Theme = (typeof THEMES)[number];
 export type PlaidEnvironment = "production" | "sandbox";
 /** Why a linked bank isn't syncing. */
 export type BankProblem = "sign-in" | "keys" | "waiting" | "error";

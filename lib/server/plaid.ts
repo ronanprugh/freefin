@@ -106,7 +106,11 @@ export async function createLinkToken(
           // It can't be raised later without linking again.
           transactions: { days_requested: 730 },
         }
-      : { access_token: target.accessToken };
+      : {
+          access_token: target.accessToken,
+          // Lets the user share more accounts, not just sign in again.
+          update: { account_selection_enabled: true },
+        };
   const { link_token } = await call(
     login,
     "/link/token/create",

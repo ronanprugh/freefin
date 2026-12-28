@@ -29,6 +29,7 @@ interface Row {
 }
 let feed: Row[];
 let trades: object[];
+let shared: object[];
 let failWith: Record<string, string>;
 let calls: { path: string; body: Record<string, never> }[];
 
@@ -40,12 +41,7 @@ const answers: Record<string, (body: never) => object> = {
     item_id: "item-1",
   }),
   "/item/remove": () => ({}),
-  "/accounts/get": () => ({
-    accounts: [
-      { account_id: "chk", name: "Checking", mask: "1111", type: "depository" },
-      { account_id: "inv", name: "Brokerage", mask: null, type: "investment" },
-    ],
-  }),
+  "/accounts/get": () => ({ accounts: shared }),
   "/transactions/get": (body: {
     start_date: string;
     options: { offset: number; account_ids: string[] };
@@ -123,6 +119,10 @@ beforeEach(async () => {
   failWith = {};
   calls = [];
   trades = [];
+  shared = [
+    { account_id: "chk", name: "Checking", mask: "1111", type: "depository" },
+    { account_id: "inv", name: "Brokerage", mask: null, type: "investment" },
+  ];
   feed = [
     { id: "a", date: "2026-12-20", amount: 12.5, name: "Harbor Books" },
     { id: "b", date: "2026-12-22", amount: -900, name: "Sample Payroll" },
@@ -382,4 +382,65 @@ it("keeps users apart, and one failure doesn't stop the rest", async () => {
   expect(await banks.syncEveryone(db)).toEqual({ synced: 1, failed: 1 });
   log.mockRestore();
   expect(await all()).toHaveLength(3);
+});
+
+it("doesn't call new wording for the same charge a change", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  const [books] = await named("Harbor Books");
+  await store.setCategory(q, [books.id], "gifts");
+  // Once under the same ID, and once under a new one.
+  feed[0] = { ...feed[0], name: "HARBOR BOOKS LLC STORE" };
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0, changed: 0 });
+  feed[0] = { ...feed[0], id: "a2", name: "Harbor Bookstore" };
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 0, changed: 0 });
+  expect(await named("Harbor Bookstore")).toMatchObject([
+    { id: books.id, categoryId: "gifts", reviewReason: null },
+  ]);
+});
+
+it("offers accounts that are shared later, and drops ones that aren't", async () => {
+  const id = await linked();
+  await banks.syncLink(q, id);
+  shared.push({
+    account_id: "new",
+    name: "Card",
+    mask: "2222",
+    type: "credit",
+  });
+  expect(await banks.reconnect(q, id)).toBe(true);
+  const names = async () =>
+    (await banks.loadBanks(q)).links[0].accounts.map((a) => a.name);
+  expect(await names()).toEqual(["Brokerage", "Card", "Checking"]);
+  const update = await banks.startLink(q, { linkId: id });
+  expect(update).toBe("link-1");
+  expect(calls.at(-1)!.body).toMatchObject({
+    access_token: "access-token-1",
+    update: { account_selection_enabled: true },
+  });
+
+  // The bank stopped sharing one that is in use.
+  shared = shared.slice(1);
+  await expect(banks.syncLink(q, id)).rejects.toThrow(/sign in again/);
+  await banks.reconnect(q, id);
+  expect(await names()).toEqual(["Brokerage", "Card"]);
+  expect(await all()).toHaveLength(3);
+});
+
+it("deletes only transactions, and the next sync starts over", async () => {
+  const id = await linked("new", "2026-12-21");
+  await banks.syncLink(q, id);
+  await store.saveRule(q, {
+    conditions: { text: "bistro" },
+    categoryId: "gifts",
+  });
+  vi.setSystemTime(new Date("2027-02-20T18:00:00Z"));
+  expect(await store.deleteTransactions(q)).toBe(2);
+  expect(await all()).toEqual([]);
+  expect(await db.select().from(t.rules)).toHaveLength(1);
+  expect(await db.select().from(t.bankLinks)).toHaveLength(1);
+  expect(await banks.syncLink(q, id)).toMatchObject({ added: 2 });
+  expect(await named("Blue Door Bistro")).toMatchObject([
+    { categoryId: "gifts" },
+  ]);
 });

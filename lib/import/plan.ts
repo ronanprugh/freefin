@@ -185,6 +185,23 @@ export function planImport(
 }
 
 /**
+ * For a bank sync, where only a new amount or account is a change. Banks and
+ * Plaid reword the same charge all the time ("Venmo", then "VENMO PAYMENT 1").
+ */
+export function ignoreRewording(
+  plan: ImportPlan,
+  isReworded: (m: Match) => boolean,
+): ImportPlan {
+  const both = [...plan.changed, ...plan.possible];
+  return {
+    ...plan,
+    same: [...plan.same, ...both.filter(isReworded)],
+    changed: both.filter((m) => !isReworded(m)),
+    possible: [],
+  };
+}
+
+/**
  * Applies the owner's answers to the possible changes. Anything they call
  * different becomes a new row plus, if the file covers it, a missing one.
  */

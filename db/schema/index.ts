@@ -23,6 +23,7 @@ import type {
   PreviousState,
   ReviewReason,
   RuleConditions,
+  Theme,
   TxnStatus,
   UndoPayload,
 } from "@/lib/types";
@@ -41,6 +42,7 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     /** Fingerprint of the APP_PASSWORD_HASH this password took over from. */
     replaces: text("replaces"),
+    theme: text("theme").$type<Theme>().notNull().default("system"),
     createdAt,
   },
   (t) => [uniqueIndex("users_username_idx").on(sql`lower(${t.username})`)],

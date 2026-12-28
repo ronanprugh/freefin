@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq, max } from "drizzle-orm";
+import { asc, count, eq, isNull, max, notInArray } from "drizzle-orm";
 import type { DB } from "@/db";
 import {
   accounts,
@@ -130,6 +130,7 @@ export async function startLink(
 
 async function refreshAccounts(q: Scope, link: Link, keys: plaid.PlaidLogin) {
   const found = await plaid.getAccounts(keys, tokenOf(q, link));
+  const shared = new Set(found.map((a) => a.account_id));
   for (const a of found) {
     const facts = { name: a.name.slice(0, 80), mask: a.mask?.slice(0, 10) };
     await q.db
@@ -147,6 +148,7 @@ async function refreshAccounts(q: Scope, link: Link, keys: plaid.PlaidLogin) {
         set: facts,
       });
   }
+  return shared;
 }
 
 export async function finishLink(
@@ -174,14 +176,42 @@ export async function finishLink(
   return link.id;
 }
 
-/** After signing in again, or when the first look at the accounts failed. */
+/**
+ * After the user has been through the bank's window again, to sign in or to
+ * change which accounts are shared.
+ */
 export async function reconnect(q: Scope, linkId: string) {
   const link = await oneLink(q, linkId);
-  await asking(refreshAccounts(q, link, await login(q)));
+  const shared = await asking(refreshAccounts(q, link, await login(q)));
+  await q.db
+    .delete(bankAccounts)
+    .where(
+      mine(
+        q,
+        bankAccounts,
+        eq(bankAccounts.linkId, linkId),
+        notInArray(bankAccounts.plaidId, [...shared]),
+      ),
+    );
   await q.db
     .update(bankLinks)
     .set({ problem: null })
     .where(mine(q, bankLinks, eq(bankLinks.id, linkId)));
+  // Whether any account still needs the user to say where it goes.
+  const [open] = await q.db
+    .select({ id: bankAccounts.id })
+    .from(bankAccounts)
+    .where(
+      mine(
+        q,
+        bankAccounts,
+        eq(bankAccounts.linkId, linkId),
+        isNull(bankAccounts.accountId),
+        eq(bankAccounts.skipped, false),
+      ),
+    )
+    .limit(1);
+  return Boolean(open);
 }
 
 export interface AccountChoice {
@@ -319,9 +349,20 @@ export async function syncLink(q: Scope, linkId: string): Promise<SyncResult> {
 
   const rows: IncomingRow[] = [];
   let failure: unknown = null;
+  let shared = new Set<string>();
+  try {
+    // Also picks up accounts that were shared since the last time.
+    shared = await refreshAccounts(q, link, await login(q));
+    if (chosen.some((c) => !shared.has(c.bank.plaidId)))
+      failure = new plaid.PlaidError("ACCESS_NOT_GRANTED");
+  } catch (e) {
+    failure = e;
+  }
   for (const investment of [false, true]) {
     const ids = chosen
-      .filter((c) => c.bank.investment === investment)
+      .filter(
+        (c) => c.bank.investment === investment && shared.has(c.bank.plaidId),
+      )
       .map((c) => c.bank.plaidId);
     if (!ids.length) continue;
     try {
@@ -419,8 +460,8 @@ export interface BanksView {
       since: string | null;
     }[];
   }[];
-  /** Accounts here, with the day of each one's newest transaction. */
-  own: { id: string; name: string; latest: string | null }[];
+  /** Accounts here, with how many transactions each has and the newest day. */
+  own: { id: string; name: string; latest: string | null; count: number }[];
   today: string;
 }
 
@@ -438,6 +479,7 @@ export async function loadBanks(q: Scope): Promise<BanksView> {
         id: accounts.id,
         name: accounts.name,
         latest: max(transactions.date),
+        count: count(transactions.id),
       })
       .from(accounts)
       .leftJoin(transactions, eq(transactions.accountId, accounts.id))

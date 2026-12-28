@@ -4,12 +4,15 @@ import { useState } from "react";
 import {
   createCategoryAction,
   deleteEverythingAction,
+  deleteTransactionsAction,
   mergeCategoryAction,
   renameCategoryAction,
   setAccountKindAction,
+  setThemeAction,
+  type Result,
 } from "@/app/actions";
 import type { CategoryView } from "@/lib/server/queries";
-import type { AccountKind } from "@/lib/types";
+import { THEMES, type AccountKind, type Theme } from "@/lib/types";
 import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { Modal } from "./modal";
@@ -165,6 +168,34 @@ function EditCategory({
   );
 }
 
+const THEME_NAMES: Record<Theme, string> = {
+  system: "Match my device",
+  light: "Light",
+  dark: "Dark",
+};
+
+export function ThemePicker({ theme }: { theme: Theme }) {
+  const [busy, save] = useSave();
+  return (
+    <fieldset className="mt-2" disabled={busy}>
+      <legend className="sr-only">Appearance</legend>
+      <div className="flex flex-wrap gap-x-6">
+        {THEMES.map((t) => (
+          <label key={t} className="flex min-h-11 items-center gap-2">
+            <input
+              type="radio"
+              name="theme"
+              checked={t === theme}
+              onChange={() => save(() => setThemeAction(t))}
+            />
+            {THEME_NAMES[t]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function AccountKinds({
   accounts,
 }: {
@@ -197,35 +228,73 @@ export function AccountKinds({
   );
 }
 
-export function DeleteEverything() {
-  const [busy, save] = useSave();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
+export function DeleteData({ linked }: { linked: boolean }) {
   return (
     <>
+      <p className="mt-6 mb-3 text-soft">
+        Delete every transaction. Rules, accounts and linked banks stay.
+      </p>
+      <DeleteButton
+        label="Delete transactions"
+        phrase="delete transactions"
+        action={deleteTransactionsAction}
+      >
+        {linked &&
+          " Linked banks will bring theirs back from each account's start date at the next sync, without your category changes."}
+      </DeleteButton>
       <p className="mt-6 mb-3 text-soft">
         Delete every transaction, rule and account, and end access to linked
         banks. Categories stay.
       </p>
+      <DeleteButton
+        label="Delete all data"
+        phrase="delete everything"
+        action={deleteEverythingAction}
+      >
+        {linked && " Linking a bank again uses another Plaid connection."}
+      </DeleteButton>
+    </>
+  );
+}
+
+function DeleteButton({
+  label,
+  phrase,
+  action,
+  children,
+}: {
+  label: string;
+  phrase: string;
+  action: (typed: string) => Promise<Result>;
+  children: React.ReactNode;
+}) {
+  const [busy, save] = useSave();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const typed = text.trim().toLowerCase();
+  const close = () => {
+    setOpen(false);
+    setText("");
+  };
+  return (
+    <>
       <button className="button-quiet" onClick={() => setOpen(true)}>
-        Delete all data
+        {label}
       </button>
       {open && (
-        <Modal title="Delete all data?" onClose={() => setOpen(false)}>
+        <Modal title={`${label}?`} onClose={close}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              save(
-                () => deleteEverythingAction(text.trim().toLowerCase()),
-                () => setOpen(false),
-              );
+              save(() => action(typed), close);
             }}
           >
             <p>
               This can&apos;t be undone. Export a CSV first if you want a copy.
+              {children}
             </p>
             <label className="mt-4 block">
-              <span className="label">Type “delete everything” to confirm</span>
+              <span className="label">Type “{phrase}” to confirm</span>
               <input
                 className="field"
                 autoComplete="off"
@@ -233,13 +302,8 @@ export function DeleteEverything() {
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
-            <button
-              className="button mt-4"
-              disabled={
-                busy || text.trim().toLowerCase() !== "delete everything"
-              }
-            >
-              Delete all data
+            <button className="button mt-4" disabled={busy || typed !== phrase}>
+              {label}
             </button>
           </form>
         </Modal>

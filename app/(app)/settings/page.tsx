@@ -5,7 +5,8 @@ import { BankSync } from "@/components/bank-sync";
 import {
   AccountKinds,
   CategoryManager,
-  DeleteEverything,
+  DeleteData,
+  ThemePicker,
 } from "@/components/settings";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
 import { loadBanks } from "@/lib/server/bank-sync";
@@ -13,6 +14,7 @@ import {
   countByCategory,
   loadAccounts,
   loadCategories,
+  loadTheme,
 } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -21,11 +23,12 @@ export const maxDuration = 300;
 
 export default async function SettingsPage() {
   const q = await requireUser();
-  const [categories, counts, accounts, banks] = await Promise.all([
+  const [categories, counts, accounts, banks, theme] = await Promise.all([
     loadCategories(),
     countByCategory(),
     loadAccounts(),
     loadBanks(q),
+    loadTheme(),
   ]);
   return (
     <div className="page grid gap-10">
@@ -35,6 +38,10 @@ export default async function SettingsPage() {
           Rules
         </Link>
       </div>
+      <section>
+        <h2>Appearance</h2>
+        <ThemePicker theme={theme} />
+      </section>
       <section id="banks">
         <h2>Bank sync</h2>
         <BankSync banks={banks} />
@@ -66,7 +73,7 @@ export default async function SettingsPage() {
         <a className="button-quiet" href="/export" download>
           Export CSV
         </a>
-        <DeleteEverything />
+        <DeleteData linked={banks.links.length > 0} />
       </section>
       {signInSkipped() ? (
         <p className="text-soft">

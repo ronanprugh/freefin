@@ -10,6 +10,7 @@ import {
   splits,
   transactions,
   undoLog,
+  users,
 } from "@/db/schema";
 import { addMonths, daysInMonth } from "@/lib/dates";
 import { investmentYear } from "@/lib/investments";
@@ -29,6 +30,7 @@ import {
   type PreviousState,
   type ReviewReason,
   type SplitPart,
+  type Theme,
 } from "@/lib/types";
 
 export interface CategoryView {
@@ -114,6 +116,15 @@ export async function loadShell() {
     .map((l) => l.name);
   return { review: review.n, undo: undo?.label ?? null, stoppedBanks };
 }
+
+export const loadTheme = cache(async (): Promise<Theme> => {
+  const q = await requireUser();
+  const [user] = await q.db
+    .select({ theme: users.theme })
+    .from(users)
+    .where(eq(users.id, q.userId));
+  return user?.theme ?? "system";
+});
 
 export async function loadTxns(
   filter: {

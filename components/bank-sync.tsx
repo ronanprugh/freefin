@@ -11,7 +11,7 @@ import {
   syncBankAction,
   unlinkBankAction,
 } from "@/app/actions";
-import { addDays } from "@/lib/dates";
+import { addDays, formatDate } from "@/lib/dates";
 import type { BanksView } from "@/lib/server/bank-sync";
 import { Modal } from "./modal";
 import { useSave, useToast } from "./toast";
@@ -123,7 +123,11 @@ export function BankSync({ banks }: { banks: BanksView }) {
                 onSync={() => save(() => syncBankAction(l.id))}
                 onSignIn={() =>
                   openPlaid({ linkId: l.id }, () =>
-                    save(() => reconnectBankAction(l.id)),
+                    save(
+                      () => reconnectBankAction(l.id),
+                      // Anything newly shared still needs a place to go.
+                      (undecided) => undecided && setChoosing(l.id),
+                    ),
                   )
                 }
                 onFindAccounts={() => save(() => reconnectBankAction(l.id))}
@@ -148,6 +152,11 @@ export function BankSync({ banks }: { banks: BanksView }) {
               Link investments
             </button>
           </div>
+          <p className="mt-3 text-sm text-soft">
+            Account missing from a linked bank? Use Share more accounts on that
+            bank and tick it on the bank&apos;s own page. Linking the same bank
+            twice can break the first link.
+          </p>
           <p className="mt-3 text-sm text-soft">
             On Plaid&apos;s free Trial plan, each bank you link permanently uses
             one of 10 connections, even if you unlink it later.
@@ -228,17 +237,47 @@ function BankRow({
 }) {
   const active = bank.accounts.filter((a) => a.accountId);
   const undecided = bank.accounts.filter((a) => !a.accountId && !a.skipped);
-  const names = active.map((a) => own.find((o) => o.id === a.accountId)?.name);
   return (
     <li className="py-4">
       <h3 className="font-semibold break-words">{bank.name}</h3>
-      <p className="text-soft">
-        {names.length ? names.join(", ") : "No accounts chosen yet"}
-      </p>
       <p className={bank.problem ? "text-ask" : "text-soft"}>
         {bank.problem ??
           (bank.synced ? `Last synced ${bank.synced}` : "Not synced yet")}
       </p>
+      <ul className="mt-2 mb-4 divide-y divide-line border-y border-line">
+        {bank.accounts.map((a) => {
+          const here = own.find((o) => o.id === a.accountId);
+          return (
+            <li
+              key={a.id}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+            >
+              <span className="min-w-0 break-words">
+                {a.name}{" "}
+                {a.mask && (
+                  <span className="text-soft">ending in {a.mask}</span>
+                )}
+                {here && here.name !== a.name && (
+                  <span className="text-soft">, saved as {here.name}</span>
+                )}
+              </span>
+              <span
+                className={
+                  here || a.skipped ? "text-soft tabular-nums" : "text-ask"
+                }
+              >
+                {here
+                  ? here.count
+                    ? `${here.count.toLocaleString("en-US")} ${here.count === 1 ? "transaction" : "transactions"}`
+                    : `None since ${formatDate(a.since!)}`
+                  : a.skipped
+                    ? "Not imported"
+                    : "Choose where it goes"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
       <div className="mt-2 flex flex-wrap gap-3">
         {bank.needsSignIn ? (
           <button className="button" disabled={busy} onClick={onSignIn}>
@@ -257,7 +296,7 @@ function BankRow({
             disabled={busy}
             onClick={onChoose}
           >
-            Choose accounts
+            {undecided.length ? "Choose accounts" : "Change accounts"}
           </button>
         ) : (
           <button
@@ -266,6 +305,11 @@ function BankRow({
             onClick={onFindAccounts}
           >
             Find accounts
+          </button>
+        )}
+        {!bank.needsSignIn && (
+          <button className="button-quiet" disabled={busy} onClick={onSignIn}>
+            Share more accounts
           </button>
         )}
         <button className="button-quiet" disabled={busy} onClick={onUnlink}>
@@ -387,9 +431,13 @@ function ChooseAccounts({
   const [busy, save] = useSave();
   const startFor = (target: string) => {
     const latest = banks.own.find((o) => o.id === target)?.latest;
-    return latest
-      ? addDays(latest, -OVERLAP_DAYS)
-      : addDays(banks.today, -NEW_ACCOUNT_DAYS);
+    if (latest) return addDays(latest, -OVERLAP_DAYS);
+    // Otherwise as far back as the other accounts, so totals cover the same time.
+    const starts = banks.links
+      .flatMap((l) => l.accounts.map((a) => a.since))
+      .filter((d) => d !== null)
+      .sort();
+    return starts[0] ?? addDays(banks.today, -NEW_ACCOUNT_DAYS);
   };
   const [choices, setChoices] = useState(() =>
     bank.accounts.map((a) => {

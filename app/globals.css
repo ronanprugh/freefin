@@ -19,6 +19,15 @@
   --ask-ground: light-dark(#ffeee5, #3a2216);
 }
 
+/* The user's own choice. It has to be here, not in a style added at run time:
+   the build rewrites light-dark() and only follows color-scheme rules it sees. */
+:root:has([data-theme="light"]) {
+  color-scheme: light;
+}
+:root:has([data-theme="dark"]) {
+  color-scheme: dark;
+}
+
 @theme inline {
   --color-ground: var(--ground);
   --color-raised: var(--raised);

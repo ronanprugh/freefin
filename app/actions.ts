@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { csvProfiles } from "@/db/schema";
+import { csvProfiles, users } from "@/db/schema";
 import { addDays } from "@/lib/dates";
 import { hasCondition } from "@/lib/classify";
 import { passwordProblem, usernameProblem } from "@/lib/password-rules";
@@ -19,7 +19,7 @@ import {
 import { currentDay } from "@/lib/server/review";
 import { mine, type Scope } from "@/lib/server/scope";
 import * as store from "@/lib/server/transactions";
-import type { ColumnMapping } from "@/lib/types";
+import { THEMES, type ColumnMapping } from "@/lib/types";
 
 export type Result<T = null> =
   { ok: true; message: string; data: T } | { ok: false; message: string };
@@ -353,6 +353,13 @@ export async function changeRuleAction(input: unknown) {
 
 // Settings
 
+export async function setThemeAction(input: unknown) {
+  return run(z.enum(THEMES), input, async (q, theme) => {
+    await q.db.update(users).set({ theme }).where(eq(users.id, q.userId));
+    return done("Appearance saved.");
+  });
+}
+
 export async function setAccountKindAction(input: unknown) {
   return run(
     z.object({ id, kind: z.enum(["bank", "investment"]) }),
@@ -387,6 +394,14 @@ export async function mergeCategoryAction(input: unknown) {
     await store.mergeCategory(q, v.from, v.into);
     return done("Categories merged.");
   });
+}
+
+export async function deleteTransactionsAction(input: unknown) {
+  return run(
+    z.literal("delete transactions", 'Type "delete transactions" to confirm.'),
+    input,
+    async (q) => done(`${plural(await store.deleteTransactions(q))} deleted.`),
+  );
 }
 
 export async function deleteEverythingAction(input: unknown) {
@@ -471,8 +486,9 @@ export async function finishBankLinkAction(input: unknown) {
 
 export async function reconnectBankAction(input: unknown) {
   return run(id, input, async (q, linkId) => {
-    await banks.reconnect(q, linkId);
-    return done(outcome(await banks.syncLink(q, linkId)));
+    const undecided = await banks.reconnect(q, linkId);
+    const r = await banks.syncLink(q, linkId);
+    return { message: undecided ? "" : outcome(r), data: undecided };
   });
 }
 

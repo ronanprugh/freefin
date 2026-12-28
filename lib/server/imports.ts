@@ -5,6 +5,7 @@ import { accounts, splits, transactions, undoLog, uploads } from "@/db/schema";
 import { classify } from "@/lib/classify";
 import {
   coverage,
+  ignoreRewording,
   planImport,
   resolvePlan,
   rowKey,
@@ -115,9 +116,17 @@ export async function commitImport(
       throw new StalePreviewError("Transactions changed since the preview.");
     const byId = new Map(existing.map((t) => [t.id, t]));
     const covers = coverage(rows);
-    const plan = resolvePlan(first, new Set(input.differentRows), (id) =>
-      covers(byId.get(id)!),
-    );
+    const sync = input.digest === null;
+    const plan = sync
+      ? ignoreRewording(first, (m) => {
+          const [old, now] = [byId.get(m.id)!, rows[m.row]];
+          return (
+            old.amountCents === now.amountCents && old.account === now.account
+          );
+        })
+      : resolvePlan(first, new Set(input.differentRows), (id) =>
+          covers(byId.get(id)!),
+        );
 
     const names = [...new Set(rows.map((r) => r.account))];
     // Only for accounts that are new here; the owner can change it in Settings.
@@ -252,7 +261,6 @@ export async function commitImport(
 
     // A bank sync repeats daily, so it asks once, and only about transactions
     // that the bank gave an ID.
-    const sync = input.digest === null;
     const missing = !input.flagMissing
       ? []
       : plan.missing.filter((id) => {

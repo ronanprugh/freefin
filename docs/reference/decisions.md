@@ -33,6 +33,10 @@ of the same fund for the same amount follows within three days.
 cash withdrawals, so only an equal and opposite amount in another account within
 five days makes one a transfer. Venmo and Zelle are never matched.
 
+**The theme is saved per user.** It follows them to every device, and the server
+applies it, so pages don't flash. The sign-in page matches the device, because
+nobody is known yet.
+
 **The category dropdown is our own.** Safari and Firefox can't show pictures in a
 built-in select. Icons are keyed by category id, so renaming keeps them.
 
@@ -72,7 +76,12 @@ like an upload, so one importer serves both. `/transactions/sync` would need a
 second way to apply changes, and a cursor that can get out of step.
 
 **A sync decides uncertain matches itself.** It only pairs a new row with one that
-the bank no longer lists, and the result goes to Review with the old category.
+the bank no longer lists. If the amount differs, it goes to Review with the old
+category.
+
+**New wording isn't a change in a sync.** Unlike an upload, only a new amount or
+account resets a category. Plaid often words a charge differently from an uploaded file, and that
+filled Review with charges that hadn't changed.
 
 **A removed charge is asked about once.** Keeping it clears its bank ID, or the
 daily sync would ask again every day.
