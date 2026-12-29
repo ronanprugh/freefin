@@ -6,13 +6,12 @@ import { usePathname } from "next/navigation";
 import { undoAction } from "@/app/actions";
 import { useSave } from "./toast";
 
-/** Five links fit on a phone. Income opens from Spending, the rest from Settings. */
-const NOT_ON_PHONES = ["/income", "/rules", "/import"];
+/** Five links fit on a phone. The others open from Settings. */
+const NOT_ON_PHONES = ["/rules", "/import"];
 const LINKS = [
   ["/", "Spending"],
   ["/income", "Income"],
   ["/accounts", "Accounts"],
-  ["/transactions", "Transactions"],
   ["/investments", "Investments"],
   ["/review", "Review"],
   ["/rules", "Rules"],

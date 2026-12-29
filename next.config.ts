@@ -7,6 +7,14 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async redirects() {
     return [
+      // Transactions used to be a page of its own, showing every month.
+      {
+        source: "/transactions",
+        missing: [{ type: "query", key: "month" }],
+        destination: "/?month=all",
+        permanent: false,
+      },
+      { source: "/transactions", destination: "/", permanent: false },
       {
         // The address before the app was renamed. Vercel's daily job doesn't
         // follow redirects, so /api stays reachable on both.

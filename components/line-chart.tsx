@@ -27,6 +27,12 @@ export function LineChart({
   const move = (d: number) =>
     setDay(Math.min(days - 1, Math.max(0, shown + d)));
 
+  const point = (e: React.PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const i = Math.floor(((e.clientX - box.left) / box.width) * days);
+    setDay(Math.min(days - 1, Math.max(0, i)));
+  };
+
   return (
     <figure>
       <figcaption className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -40,7 +46,7 @@ export function LineChart({
         </span>
       </figcaption>
       <div
-        className="relative h-36 touch-pan-y sm:h-44"
+        className="relative h-36 sm:h-44"
         role="slider"
         tabIndex={0}
         aria-label="Day of the month"
@@ -48,12 +54,10 @@ export function LineChart({
         aria-valuemax={days}
         aria-valuenow={shown + 1}
         aria-valuetext={`Day ${shown + 1}: ${names[0]} ${at(line)}, ${names[1]} ${at(previous)}`}
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          const i = Math.floor(((e.clientX - box.left) / box.width) * days);
-          setDay(Math.min(days - 1, Math.max(0, i)));
-        }}
-        onPointerLeave={() => setDay(null)}
+        // A finger taps a day, because dragging swipes to the next panel.
+        onPointerDown={point}
+        onPointerMove={(e) => e.pointerType === "mouse" && point(e)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setDay(null)}
         onBlur={() => setDay(null)}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft") move(-1);

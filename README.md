@@ -10,7 +10,8 @@ once, and it stays corrected.
   a rule fits before saving it.
 - **Personal payments.** Venmo and Zelle transactions ask what they were for,
   unless one of your rules fits. Bulk edits can't skip the question.
-- **Spending.** The month against last month, by category and merchant.
+- **Spending.** The month against last month, by category and merchant, with its
+  transactions below.
 
 Next.js, Postgres (Neon) and Drizzle, hosted on Vercel.
 

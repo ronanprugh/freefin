@@ -36,7 +36,10 @@ export default async function ReviewPage() {
       <h1>Review</h1>
       <p className="mt-2 max-w-prose text-soft">
         Anything unanswered after a month moves to{" "}
-        <Link className="underline" href="/transactions?category=uncategorized">
+        <Link
+          className="underline"
+          href="/?month=all&category=uncategorized#transactions"
+        >
           Uncategorized
         </Link>
         .

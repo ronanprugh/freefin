@@ -324,7 +324,7 @@ export async function loadSpending(month: string) {
     summary,
     invested: investing(txns, month),
     inMonth,
-    hasAny: txns.length > 0,
+    txns: txns.filter((t) => t.date.startsWith(month)),
   };
 }
 

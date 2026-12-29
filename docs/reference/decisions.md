@@ -119,3 +119,8 @@ daily sync would ask again every day.
 
 **Test banks work only in a local copy.** Made-up transactions must never mix with
 real ones.
+
+**Transactions live on the Spending page.** The card at the top swipes between the
+total, a pie chart by category and six months. The list below follows its month, and
+pressing a category filters it. `/transactions` redirects there, showing every month
+unless the link names one.

@@ -48,7 +48,7 @@ export default async function IncomePage({
   const when = month ? formatMonth(month) : year;
   const current = now.startsWith(month ?? year);
   const search = (name: string) =>
-    `/transactions?${new URLSearchParams({ q: name, ...(month && { month }) })}`;
+    `/?${new URLSearchParams({ q: name, month: month || "all" })}#transactions`;
   const chart = v.months.some((m) => m.pay + m.other > 0) && (
     <MonthChart months={v.months} selected={month} />
   );
