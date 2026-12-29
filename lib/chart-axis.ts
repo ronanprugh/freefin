@@ -51,3 +51,28 @@ export function dayTicks(from: string, to: string, most = 6): DayTick[] {
         m.slice(0, 4) === shown[i - 1]?.slice(0, 4) ? undefined : m.slice(0, 4),
     }));
 }
+
+/** Round amounts between the labeled ones, for short marks. */
+export function amountMarks(amounts: number[]): number[] {
+  const step = amounts[1] - amounts[0];
+  // Quarters of 20 and fifths of the rest are round.
+  const parts =
+    String(step).startsWith("2") && !String(step).startsWith("25") ? 4 : 5;
+  return amounts
+    .slice(0, -1)
+    .flatMap((a) =>
+      Array.from({ length: parts - 1 }, (_, i) => a + (step * (i + 1)) / parts),
+    );
+}
+
+/** The months, or the days of a short history, that have no label. */
+export function dayMarks(from: string, to: string, labeled: DayTick[]) {
+  const all: string[] = [];
+  if (labeled.every((t) => t.day.endsWith("-01")) && labeled.length > 2)
+    for (let m = from.slice(0, 7); `${m}-01` <= to; m = addMonths(m, 1))
+      all.push(`${m}-01`);
+  else
+    for (let d = dayNumber(from); d <= dayNumber(to); d++)
+      all.push(new Date(d * 86_400_000).toISOString().slice(0, 10));
+  return all.filter((d) => d >= from && !labeled.some((t) => t.day === d));
+}

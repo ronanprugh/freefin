@@ -1,4 +1,4 @@
-import { amountTicks, dayTicks } from "./chart-axis";
+import { amountMarks, amountTicks, dayMarks, dayTicks } from "./chart-axis";
 
 it("picks round amounts that hold every value", () => {
   expect(amountTicks(1_100_000, 2_900_000)).toEqual([
@@ -45,5 +45,29 @@ it("labels days when there is little history", () => {
     "Dec 26",
     "Dec 27",
     "Dec 28",
+  ]);
+});
+
+it("marks round amounts between the labels", () => {
+  expect(amountMarks([0, 50_000])).toEqual([10_000, 20_000, 30_000, 40_000]);
+  expect(amountMarks([0, 20_000])).toEqual([5_000, 10_000, 15_000]);
+  expect(amountMarks([0, 25_000])).toEqual([5_000, 10_000, 15_000, 20_000]);
+  expect(amountMarks([-100, 0, 100])).toHaveLength(8);
+});
+
+it("marks the months or days that have no label", () => {
+  const marks = (from: string, to: string) =>
+    dayMarks(from, to, dayTicks(from, to));
+  expect(marks("2025-11-15", "2026-08-02")).toEqual([
+    "2026-01-01",
+    "2026-03-01",
+    "2026-05-01",
+    "2026-07-01",
+  ]);
+  expect(marks("2026-12-20", "2026-12-28")).toEqual([
+    "2026-12-21",
+    "2026-12-23",
+    "2026-12-25",
+    "2026-12-27",
   ]);
 });

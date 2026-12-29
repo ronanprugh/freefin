@@ -1,18 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { amountTicks, dayTicks } from "@/lib/chart-axis";
+import { amountTicks, dayMarks, dayTicks } from "@/lib/chart-axis";
 import { dayNumber, formatDate } from "@/lib/dates";
 import { formatCents, formatWhole } from "@/lib/money";
 import type { Point } from "@/lib/net-worth";
+import { AmountLabels, Axes, heightOf } from "./chart-axes";
 
-const compact = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
 /** Few enough points to mark each one. */
 const DOTS = 40;
 
@@ -33,9 +27,9 @@ export function BalanceChart({
   const [from, to] = [dayNumber(points[0].day), dayNumber(points[last].day)];
   const values = points.map((p) => p.cents);
   const amounts = amountTicks(Math.min(...values), Math.max(...values));
-  const [bottom, top] = [amounts[0], amounts[amounts.length - 1]];
   const x = (day: string) => ((dayNumber(day) - from) / (to - from)) * 100;
-  const y = (cents: number) => 100 - ((cents - bottom) / (top - bottom)) * 100;
+  const y = heightOf(amounts);
+  const days = dayTicks(points[0].day, points[last].day);
   const shown = points[picked ?? last];
   // Dashed up to the first balance that the bank reported.
   const real = points.findIndex((p) => !p.estimated);
@@ -56,23 +50,7 @@ export function BalanceChart({
         since {formatDate(points[0].day)}
       </figcaption>
       <div className="flex text-xs tabular-nums">
-        {/* The widest label sets the width. The rest line up with their lines. */}
-        <div aria-hidden className="relative mr-2 text-right">
-          {amounts.map((a) => (
-            <span key={a} className="invisible block h-0">
-              {compact.format(a / 100)}
-            </span>
-          ))}
-          {amounts.map((a) => (
-            <span
-              key={a}
-              className="absolute right-0 -translate-y-1/2"
-              style={{ top: `${y(a)}%` }}
-            >
-              {compact.format(a / 100)}
-            </span>
-          ))}
-        </div>
+        <AmountLabels amounts={amounts} />
         <div
           className="relative h-44 min-w-0 flex-1 touch-pan-y sm:h-56"
           role="slider"
@@ -101,13 +79,11 @@ export function BalanceChart({
             e.preventDefault();
           }}
         >
-          {amounts.map((a) => (
-            <i
-              key={a}
-              className={`absolute inset-x-0 border-t border-current ${a === bottom ? "opacity-60" : "opacity-20"}`}
-              style={{ top: `${y(a)}%` }}
-            />
-          ))}
+          <Axes
+            amounts={amounts}
+            long={days.map((t) => x(t.day))}
+            short={dayMarks(points[0].day, points[last].day, days).map(x)}
+          />
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
@@ -160,16 +136,16 @@ export function BalanceChart({
               <span className="block text-sm font-bold">{about(shown)}</span>
             </p>
           )}
-          {dayTicks(points[0].day, points[last].day).map((t) => (
+          {days.map((t) => (
             <span
               key={t.day}
               aria-hidden
-              className={`absolute top-full border-current pt-2 whitespace-nowrap before:absolute before:top-0 before:h-1.5 before:border-l before:border-current ${
+              className={`absolute top-full pt-2.5 whitespace-nowrap ${
                 x(t.day) < 4
-                  ? "before:left-0"
+                  ? ""
                   : x(t.day) > 96
-                    ? "-translate-x-full before:right-0"
-                    : "-translate-x-1/2 before:left-1/2"
+                    ? "-translate-x-full"
+                    : "-translate-x-1/2"
               }`}
               style={{ left: `${x(t.day)}%` }}
             >
