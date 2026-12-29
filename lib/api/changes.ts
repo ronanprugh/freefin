@@ -131,6 +131,7 @@ export const CHANGES = [
     description:
       "Creates a rule that sorts matching transactions now and in future, or replaces the one with the given rule_id. All conditions must match, and at least one is needed. Call it with preview first to see what would match. A new rule goes to the top and can be undone. Replacing one clears the undo history.",
     access: "change",
+    undoable: false,
     input: z.object({
       rule_id: id.optional().describe("Only to replace a rule."),
       category,
@@ -202,6 +203,7 @@ export const CHANGES = [
     description:
       "Turns a rule on or off, or moves it up or down one place, then sorts transactions again. This clears the undo history.",
     access: "change",
+    undoable: false,
     input: z.object({
       rule_id: id,
       change: z.enum(["on", "off", "up", "down"]),
@@ -221,6 +223,7 @@ export const CHANGES = [
     description:
       "Creates a category, or renames the one with the given category_id. A new one needs a kind: expense counts as spending, income as income, and transfer as neither. undo_last doesn't cover this.",
     access: "change",
+    undoable: false,
     input: z.object({
       category_id: id.optional().describe("Only to rename a category."),
       name: z.string().trim().min(1).max(60),

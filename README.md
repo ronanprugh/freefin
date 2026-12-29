@@ -42,6 +42,10 @@ To let someone else in, create a key under Settings, Invite people, and send it 
 them. Each key signs up one person, who can't see your data. If they forget their password,
 create a reset link for them in the same place.
 
+Other programs can use your data with a key from Settings: through the
+[API](docs/reference/api.md), or as an [MCP server](docs/reference/mcp.md) for AI apps such
+as Claude.
+
 ## Bank sync
 
 Optional. Each user links their own banks with their own

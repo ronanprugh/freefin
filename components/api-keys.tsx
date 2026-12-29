@@ -71,9 +71,33 @@ export function ApiKeys({ keys }: { keys: ApiKeyView[] }) {
         <OneTime
           title={`Copy the key for ${made.name} now. It won't be shown again.`}
           text={made.key}
-          copies={[{ label: "Copy key", what: "Key", text: made.key }]}
+          copies={[
+            { label: "Copy key", what: "Key", text: made.key },
+            {
+              label: "Copy Claude Code command",
+              what: "Command",
+              text: `claude mcp add --transport http freefin ${location.origin}/api/mcp --header "Authorization: Bearer ${made.key}"`,
+            },
+          ]}
         />
       )}
+      <details className="mt-3">
+        <summary className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          Connect it to Claude
+        </summary>
+        <ol className="mt-1 list-decimal space-y-1 pl-5">
+          <li>Create a key above and copy it.</li>
+          <li>
+            In Claude&apos;s apps, add a custom connector with this site&apos;s
+            address followed by <code>/api/mcp</code>. Add a request header
+            named <code>authorization</code>, with the value <code>Bearer</code>
+            , a space, and your key.
+          </li>
+          <li>
+            In Claude Code, run the command that comes with a new key instead.
+          </li>
+        </ol>
+      </details>
       {keys.length > 0 && (
         <ul className="card mt-4 divide-y divide-line">
           {keys.map((k) => (

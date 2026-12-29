@@ -12,6 +12,8 @@ export interface ApiAction {
   description: string;
   /** A key that is read-only can't use the ones that change something. */
   access: "read" | "change";
+  /** False when undo_last can't take it back. */
+  undoable?: boolean;
   input: z.ZodObject;
   run: (q: Scope, input: unknown) => Promise<object>;
 }
@@ -22,6 +24,7 @@ export function action<S extends z.ZodObject>(a: {
   title: string;
   description: string;
   access: "read" | "change";
+  undoable?: boolean;
   input: S;
   work: (q: Scope, value: z.output<S>) => Promise<object>;
 }): ApiAction {
