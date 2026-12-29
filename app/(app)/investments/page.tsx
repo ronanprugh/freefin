@@ -1,18 +1,21 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BalanceChart } from "@/components/balance-chart";
+import { BankLogo } from "@/components/bank-logo";
+import { HoldingList } from "@/components/holding-list";
 import {
   formatDay,
   formatMonth,
   formatMonthShort,
   formatTxnDate,
 } from "@/lib/dates";
+import { combine } from "@/lib/holdings";
 import type { Payment } from "@/lib/investments";
 import { formatCents, formatSigned, formatWhole } from "@/lib/money";
 import { estimateNote } from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
-import { loadInvestments } from "@/lib/server/queries";
+import { loadHoldings, loadInvestments } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Investments" };
 const SHOWN = 6;
@@ -32,7 +35,10 @@ export default async function InvestmentsPage({
 }) {
   await requireUser();
   const { year: asked } = await searchParams;
-  const data = await loadInvestments(asked);
+  const [data, holdings] = await Promise.all([
+    loadInvestments(asked),
+    loadHoldings(),
+  ]);
   if (!data)
     return (
       <div className="page">
@@ -54,6 +60,9 @@ export default async function InvestmentsPage({
   const bottom = Math.max(...v.months.map((m) => m.taken));
   const scale = CHART / Math.max(top + bottom, 1);
   const most = Math.max(...v.bought.map((b) => b.cents), 1);
+  const worth = (a: (typeof held)[number]) =>
+    a.balances.at(-1)?.cents ?? -Infinity;
+  const byValue = held.toSorted((a, b) => (worth(b) > worth(a) ? 1 : -1));
   const total = (list: { cents: number }[]) =>
     list.reduce((n, x) => n + x.cents, 0);
   const rest = v.bought.slice(SHOWN);
@@ -61,47 +70,103 @@ export default async function InvestmentsPage({
   return (
     <>
       <section className="hero">
-        <div className="px-4 py-5 sm:px-6 sm:py-6">
-          <div className="flex min-h-11 items-center justify-between gap-2">
-            <h1 className="!text-xl">
-              Investments in {year}
-              {current && " so far"}
-            </h1>
-            <div className="flex gap-1">
-              {before && (
-                <YearLink year={before} label="Previous year" sign="←" />
-              )}
-              {after && <YearLink year={after} label="Next year" sign="→" />}
-            </div>
-          </div>
-          <div className="mt-2 flex flex-wrap items-end gap-x-12 gap-y-5">
-            <div className="grow">
-              <p className="text-5xl font-bold tracking-tight tabular-nums">
-                {formatWhole(Math.abs(net))}
+        <div className="px-4 py-4 sm:px-6">
+          <h1 className="!text-xl">Investments</h1>
+          {value === null ? (
+            <p className="mt-2 max-w-prose">
+              Balances and holdings come with each bank sync. Link your
+              investment bank in{" "}
+              <Link
+                className="font-semibold underline underline-offset-4"
+                href="/settings#banks"
+              >
+                Settings
+              </Link>
+              .
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">
+                {formatWhole(value)}
               </p>
-              <p className="mt-1">
-                {net < 0 ? "taken out" : "added"}
-                {net < 0 &&
-                  v.added > 0 &&
-                  `, after ${formatWhole(v.added)} added`}
-                {net >= 0 &&
-                  v.taken > 0 &&
-                  `, after ${formatWhole(v.taken)} taken out`}
-              </p>
-            </div>
-            <Figure cents={v.income} label="dividends and interest" />
-            <Figure cents={v.fees} label="fees" />
-          </div>
+            </>
+          )}
         </div>
       </section>
 
-      <div className="page grid gap-10">
+      <div className="page grid gap-6 !pt-5">
+        <section className="card">
+          <div className="card-head">
+            <h2 className="!text-base">Accounts</h2>
+            {value !== null && (
+              <p className="font-bold tabular-nums">{formatCents(value)}</p>
+            )}
+          </div>
+          <ul className="divide-y divide-line">
+            {byValue.map((a) => {
+              const balance = a.balances.at(-1);
+              const count = holdings.filter((h) => h.accountId === a.id).length;
+              return (
+                <li key={a.id}>
+                  <Link
+                    href={`/accounts/${a.id}`}
+                    className="flex min-h-13 items-center gap-3 px-3 py-1.5 leading-tight hover:bg-raised"
+                  >
+                    {a.logo && a.bank && (
+                      <BankLogo link={a.logo} bank={a.bank} />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold break-words">
+                        {a.name}
+                      </span>
+                      <span className="block text-sm text-soft">
+                        {[
+                          !a.logo && (a.bank ?? "CSV uploads"),
+                          a.mask && `****${a.mask}`,
+                          count > 0 &&
+                            `${count} holding${count === 1 ? "" : "s"}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right tabular-nums">
+                      <span
+                        className={
+                          balance ? "block font-semibold" : "block text-soft"
+                        }
+                      >
+                        {balance ? formatCents(balance.cents) : "No balance"}
+                      </span>
+                      {balance && !a.live && (
+                        <span className="block text-sm text-soft">
+                          as of {formatDay(balance.day)}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight
+                      aria-hidden
+                      className="size-4 shrink-0 text-soft"
+                    />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <HoldingList
+          title={held.length > 1 ? "All holdings" : "Holdings"}
+          list={combine(holdings)}
+          none="They come with the next sync, for banks that share them."
+          first={8}
+        />
+      </div>
+
+      <div className="page grid gap-10 !pt-4">
         {value !== null && (
           <section>
-            <h2>Value now</h2>
-            <p className="mt-1 mb-4 text-4xl font-bold tracking-tight tabular-nums">
-              {formatWhole(value)}
-            </p>
+            <h2 className="mb-3">Value over time</h2>
             <BalanceChart
               points={history}
               label="Investment value"
@@ -109,6 +174,29 @@ export default async function InvestmentsPage({
             />
           </section>
         )}
+
+        <section>
+          <div className="flex min-h-11 items-center justify-between gap-2">
+            <h2>
+              {year}
+              {current && " so far"}
+            </h2>
+            <div className="flex gap-1">
+              {before && (
+                <YearLink year={before} label="Previous year" sign="←" />
+              )}
+              {after && <YearLink year={after} label="Next year" sign="→" />}
+            </div>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-12 gap-y-4">
+            <Figure
+              cents={Math.abs(net)}
+              label={net < 0 ? "taken out" : "added"}
+            />
+            <Figure cents={v.income} label="dividends and interest" />
+            <Figure cents={v.fees} label="fees" />
+          </div>
+        </section>
 
         {top + bottom > 0 && (
           <section>
@@ -244,52 +332,19 @@ export default async function InvestmentsPage({
           </section>
           <div className="grid min-w-0 content-start gap-10">
             <section>
-              <h2>Accounts</h2>
+              <h2>By account</h2>
               <ul className="mt-2 divide-y divide-line">
-                {v.accounts.map((a) => {
-                  const account = held.find((h) => h.name === a.name)!;
-                  const balance = account.balances.at(-1);
-                  return (
-                    <li key={a.name}>
-                      <Link
-                        href={`/accounts/${account.id}`}
-                        className="-mx-2 flex items-start justify-between gap-4 rounded-lg px-2 py-2.5 hover:bg-raised"
-                      >
-                        <span className="min-w-0">
-                          <span className="block font-semibold break-words">
-                            {a.name}
-                          </span>
-                          <span className="block text-sm text-soft">
-                            {formatWhole(a.added)} in, {formatWhole(a.taken)}{" "}
-                            out
-                          </span>
-                          <span className="block text-sm text-soft">
-                            {formatWhole(a.income)} income,{" "}
-                            {formatWhole(a.fees)} fees
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right tabular-nums">
-                          <span
-                            className={
-                              balance
-                                ? "block font-semibold"
-                                : "block text-soft"
-                            }
-                          >
-                            {balance
-                              ? formatWhole(balance.cents)
-                              : "No balance"}
-                          </span>
-                          {balance && !account.live && (
-                            <span className="block text-sm text-soft">
-                              as of {formatDay(balance.day)}
-                            </span>
-                          )}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {v.accounts.map((a) => (
+                  <li key={a.name} className="py-2.5">
+                    <span className="block font-semibold break-words">
+                      {a.name}
+                    </span>
+                    <span className="block text-sm text-soft">
+                      {formatWhole(a.added)} in, {formatWhole(a.taken)} out,{" "}
+                      {formatWhole(a.income)} income, {formatWhole(a.fees)} fees
+                    </span>
+                  </li>
+                ))}
               </ul>
             </section>
             <section>
@@ -371,8 +426,9 @@ function YearLink(props: { year: string; label: string; sign: string }) {
   return (
     <Link
       href={`/investments?year=${props.year}`}
+      scroll={false}
       aria-label={props.label}
-      className="grid size-11 place-items-center rounded-lg text-xl hover:bg-black/10"
+      className="grid size-11 place-items-center rounded-lg text-xl hover:bg-raised"
     >
       {props.sign}
     </Link>

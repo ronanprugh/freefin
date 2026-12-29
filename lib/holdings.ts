@@ -39,6 +39,40 @@ export interface Position {
   shares: Map<string, number>;
 }
 
+/** One stock or fund as the pages show it. */
+export interface Held {
+  securityId: string;
+  account: string;
+  name: string;
+  ticker: string | null;
+  cash: boolean;
+  quantity: number;
+  price: number;
+  cents: number;
+  costCents: number | null;
+}
+
+/** Adds up the same stock or fund across accounts, largest first. */
+export function combine(list: Held[]): (Held & { accounts: string[] })[] {
+  const groups = Map.groupBy(list, (h) =>
+    h.cash ? "cash" : h.ticker ? `ticker ${h.ticker}` : h.securityId,
+  );
+  const add = (all: Held[], of: (h: Held) => number) =>
+    all.reduce((n, h) => n + of(h), 0);
+  return [...groups.values()]
+    .map((all) => ({
+      ...all[0],
+      name: all[0].cash && all.length > 1 ? "Cash" : all[0].name,
+      quantity: add(all, (h) => h.quantity),
+      cents: add(all, (h) => h.cents),
+      costCents: all.some((h) => h.costCents === null)
+        ? null
+        : add(all, (h) => h.costCents!),
+      accounts: [...new Set(all.map((h) => h.account))],
+    }))
+    .sort((a, b) => b.cents - a.cents);
+}
+
 /** Fractions of a share that rounding can leave behind. */
 const CRUMB = 0.01;
 

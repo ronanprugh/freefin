@@ -15,6 +15,7 @@ import type { DB } from "@/db";
 import {
   accounts,
   balances,
+  holdings,
   bankAccounts,
   bankLinks,
   plaidKeys,
@@ -204,6 +205,66 @@ async function saveBalances(
 }
 
 /**
+ * Replaces what each account holds. Holdings are extra, so a bank that can't
+ * give them doesn't fail the sync, and the last ones stay.
+ */
+async function saveHoldings(
+  q: Scope,
+  chosen: { accountId: string; plaidId: string }[],
+  keys: plaid.PlaidLogin,
+  accessToken: string,
+) {
+  if (!chosen.length) return;
+  let found: Awaited<ReturnType<typeof plaid.getHoldings>>;
+  try {
+    found = await plaid.getHoldings(
+      keys,
+      accessToken,
+      chosen.map((c) => c.plaidId),
+    );
+  } catch (e) {
+    if (!(e instanceof plaid.PlaidError)) throw e;
+    console.warn(`Holdings: ${e.message}`);
+    return;
+  }
+  const accountOf = new Map(chosen.map((c) => [c.plaidId, c.accountId]));
+  // A bank may list one security in several lots.
+  const rows = new Map<string, typeof holdings.$inferInsert>();
+  for (const { plaidId, ...h } of found) {
+    const accountId = accountOf.get(plaidId);
+    if (!accountId) continue;
+    const key = `${accountId}|${h.securityId}`;
+    const lot = rows.get(key);
+    rows.set(key, {
+      ...h,
+      userId: q.userId,
+      accountId,
+      day: currentDay(),
+      quantity: h.quantity + (lot?.quantity ?? 0),
+      cents: h.cents + (lot?.cents ?? 0),
+      costCents: !lot
+        ? h.costCents
+        : h.costCents === null || lot.costCents == null
+          ? null
+          : h.costCents + lot.costCents,
+    });
+  }
+  await inTransaction(q, async (tx) => {
+    await tx.db.delete(holdings).where(
+      mine(
+        tx,
+        holdings,
+        inArray(
+          holdings.accountId,
+          chosen.map((c) => c.accountId),
+        ),
+      ),
+    );
+    if (rows.size) await tx.db.insert(holdings).values([...rows.values()]);
+  });
+}
+
+/**
  * What an investment account was worth on each day, from its shares and past
  * prices. Null when the bank or the price source doesn't give enough.
  */
@@ -216,13 +277,17 @@ async function valuesOn(
 ) {
   if (!days.length) return null;
   try {
-    const { securities, holdings, trades } = await plaid.getShares(keys, {
+    const {
+      securities,
+      holdings: owned,
+      trades,
+    } = await plaid.getShares(keys, {
       accessToken,
       accountIds: [plaidId],
       from: days[0],
       to: known.day,
     });
-    const positions = positionsOn(days, known, securities, holdings, trades);
+    const positions = positionsOn(days, known, securities, owned, trades);
     if (!positions) {
       console.warn("Past value: the trades don't explain the shares held.");
       return null;
@@ -236,7 +301,7 @@ async function valuesOn(
       console.warn("Past value: no past prices.");
       return null;
     }
-    return valueOf(positions, securities, holdings, trades, prices, known.day);
+    return valueOf(positions, securities, owned, trades, prices, known.day);
   } catch (e) {
     if (!(e instanceof plaid.PlaidError)) throw e;
     console.warn(`Past value: ${e.message}`);
@@ -644,6 +709,14 @@ export async function syncLink(
       q,
       chosen.map((c) => ({ accountId: c.id, plaidId: c.bank.plaidId })),
       found,
+    );
+    await saveHoldings(
+      q,
+      chosen
+        .filter((c) => c.bank.investment && shared.has(c.bank.plaidId))
+        .map((c) => ({ accountId: c.id, plaidId: c.bank.plaidId })),
+      keys,
+      tokenOf(q, link),
     );
     if (chosen.some((c) => !shared.has(c.bank.plaidId)))
       failure = new plaid.PlaidError("ACCESS_NOT_GRANTED");

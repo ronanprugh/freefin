@@ -3,13 +3,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BalanceChart } from "@/components/balance-chart";
 import { BankLogo } from "@/components/bank-logo";
+import { HoldingList } from "@/components/holding-list";
 import { pageOf, Pages } from "@/components/pages";
 import { TxnList } from "@/components/txn-list";
 import { formatDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { estimateNote } from "@/lib/net-worth";
 import { requireUser } from "@/lib/server/auth";
-import { loadBalances, loadCategories, loadTxns } from "@/lib/server/queries";
+import {
+  loadBalances,
+  loadCategories,
+  loadHoldings,
+  loadTxns,
+} from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -22,10 +28,11 @@ export default async function AccountPage({
 }) {
   await requireUser();
   const { id } = await params;
-  const [accounts, txns, categories, asked] = await Promise.all([
+  const [accounts, txns, categories, holdings, asked] = await Promise.all([
     loadBalances(),
     loadTxns({ accountId: id }),
     loadCategories(),
+    loadHoldings(id),
     searchParams,
   ]);
   const account = accounts.find((a) => a.id === id);
@@ -86,23 +93,36 @@ export default async function AccountPage({
           )}
         </div>
       </section>
-      <div className="page !pt-5">
-        <h2>Transactions</h2>
-        {txns.length ? (
-          <TxnList
-            key={page}
-            txns={items}
-            total={txns.length}
-            categories={categories}
+      <div className="page grid gap-6 !pt-5">
+        {account.kind === "investment" && page === 1 && (
+          <HoldingList
+            title="Holdings"
+            list={holdings}
+            none={
+              account.live
+                ? "They come with the next sync, if the bank shares them."
+                : "Only accounts that sync through Plaid show holdings."
+            }
           />
-        ) : (
-          <p className="mt-3 text-soft">None yet.</p>
         )}
-        <Pages
-          page={page}
-          pages={pages}
-          link={(n) => `/accounts/${account.id}?page=${n}`}
-        />
+        <section>
+          <h2>Transactions</h2>
+          {txns.length ? (
+            <TxnList
+              key={page}
+              txns={items}
+              total={txns.length}
+              categories={categories}
+            />
+          ) : (
+            <p className="mt-3 text-soft">None yet.</p>
+          )}
+          <Pages
+            page={page}
+            pages={pages}
+            link={(n) => `/accounts/${account.id}?page=${n}`}
+          />
+        </section>
       </div>
     </>
   );

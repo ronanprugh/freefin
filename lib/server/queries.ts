@@ -19,6 +19,7 @@ import {
   bankAccounts,
   bankLinks,
   categories,
+  holdings,
   merchantNames,
   recurringHidden,
   rules,
@@ -172,6 +173,37 @@ export async function loadBalances(): Promise<AccountBalance[]> {
       estimated,
     })),
   }));
+}
+
+export type HoldingView = Awaited<ReturnType<typeof loadHoldings>>[number];
+
+/** What each investment account held at its last sync, largest first. */
+export async function loadHoldings(accountId?: string) {
+  const q = await requireUser();
+  return q.db
+    .select({
+      accountId: holdings.accountId,
+      account: shown,
+      securityId: holdings.securityId,
+      name: holdings.name,
+      ticker: holdings.ticker,
+      cash: holdings.cash,
+      quantity: holdings.quantity,
+      price: holdings.price,
+      cents: holdings.cents,
+      costCents: holdings.costCents,
+      day: holdings.day,
+    })
+    .from(holdings)
+    .innerJoin(accounts, eq(accounts.id, holdings.accountId))
+    .where(
+      mine(
+        q,
+        holdings,
+        accountId ? eq(holdings.accountId, accountId) : undefined,
+      ),
+    )
+    .orderBy(desc(holdings.cents), holdings.name);
 }
 
 export async function loadShell() {

@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -115,6 +116,37 @@ export const balances = pgTable(
     }),
     foreignKey({
       name: "balances_account_fk",
+      columns: [t.userId, t.accountId],
+      foreignColumns: [accounts.userId, accounts.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** What an investment account held at the last sync. */
+export const holdings = pgTable(
+  "holdings",
+  {
+    userId: userId(),
+    accountId: text("account_id").notNull(),
+    /** Plaid's id for the stock or fund. */
+    securityId: text("security_id").notNull(),
+    name: text("name").notNull(),
+    ticker: text("ticker"),
+    cash: boolean("cash").notNull().default(false),
+    quantity: doublePrecision("quantity").notNull(),
+    price: doublePrecision("price").notNull(),
+    cents: bigint("cents", { mode: "number" }).notNull(),
+    /** What it cost in all, if the bank says. */
+    costCents: bigint("cost_cents", { mode: "number" }),
+    day: date("day", { mode: "string" }).notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "holdings_pk",
+      columns: [t.userId, t.accountId, t.securityId],
+    }),
+    foreignKey({
+      name: "holdings_account_fk",
       columns: [t.userId, t.accountId],
       foreignColumns: [accounts.userId, accounts.id],
     }).onDelete("cascade"),

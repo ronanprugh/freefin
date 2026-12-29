@@ -816,6 +816,54 @@ it("values past investments with that day's shares and prices", async () => {
   calls = [];
   await banks.syncLink(q, id);
   expect(await saved()).toEqual(priced);
-  expect(calls.map((c) => c.path)).not.toContain("/investments/holdings/get");
+  expect(
+    calls.filter((c) => c.path === "/investments/holdings/get"),
+  ).toHaveLength(1);
   expect(calls.filter((c) => c.path.includes("FUND"))).toEqual([]);
+});
+
+it("replaces holdings on each sync, and keeps them if the bank can't say", async () => {
+  const held = async () =>
+    (
+      await db.select().from(t.holdings).where(eq(t.holdings.userId, q.userId))
+    ).map(({ name, ticker, quantity, cents, costCents, day }) => ({
+      name,
+      ticker,
+      quantity,
+      cents,
+      costCents,
+      day,
+    }));
+  const lot = {
+    account_id: "inv",
+    security_id: "fund",
+    institution_price: 10,
+  };
+  holdings = [
+    { ...lot, quantity: 2, institution_value: 20, cost_basis: 15 },
+    { ...lot, quantity: 1, institution_value: 10, cost_basis: 5 },
+    { ...lot, account_id: "stranger", quantity: 9, institution_value: 90 },
+  ];
+  const id = await linked("skip", "2026-12-01", "new");
+  await banks.syncLink(q, id);
+  const first = {
+    name: "FUND",
+    ticker: "FUND",
+    quantity: 3,
+    cents: 3000,
+    costCents: 2000,
+    day: "2026-12-28",
+  };
+  expect(await held()).toEqual([first]);
+
+  failWith["/investments/holdings/get"] = "PRODUCTS_NOT_SUPPORTED";
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await banks.syncLink(q, id);
+  log.mockRestore();
+  expect(await held()).toEqual([first]);
+
+  failWith = {};
+  holdings = [];
+  await banks.syncLink(q, id);
+  expect(await held()).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import {
+  combine,
   positionsOn,
   valueOf,
   type Holding,
@@ -124,4 +125,33 @@ it("gives up when the trades don't explain the shares", () => {
   expect(
     worth(["2026-11-01"], [{ ...buy, quantity: null }], prices),
   ).toBeNull();
+});
+
+it("adds up one fund across accounts, and cash as one line", () => {
+  const h = (over: object) => ({
+    securityId: "a",
+    account: "One",
+    name: "Sample Fund",
+    ticker: "FUND" as string | null,
+    cash: false,
+    quantity: 1,
+    price: 10,
+    cents: 1000,
+    costCents: 800 as number | null,
+    ...over,
+  });
+  const cash = { cash: true, ticker: null, costCents: null };
+  expect(
+    combine([
+      h({}),
+      h({ securityId: "b", account: "Two", quantity: 2, cents: 2000 }),
+      h({ ...cash, securityId: "c", name: "US Dollar", cents: 50 }),
+      h({ ...cash, securityId: "d", name: "Sweep", cents: 60 }),
+      h({ securityId: "e", ticker: null, name: "Other", cents: 5000 }),
+    ]).map((x) => [x.name, x.quantity, x.cents, x.costCents, x.accounts]),
+  ).toEqual([
+    ["Other", 1, 5000, 800, ["One"]],
+    ["Sample Fund", 3, 3000, 1600, ["One", "Two"]],
+    ["Cash", 2, 110, null, ["One"]],
+  ]);
 });

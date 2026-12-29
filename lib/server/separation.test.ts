@@ -26,6 +26,7 @@ const upload = async (q: Scope) =>
 const tables = {
   accounts: t.accounts,
   balances: t.balances,
+  holdings: t.holdings,
   categories: t.categories,
   rules: t.rules,
   transactions: t.transactions,
@@ -97,6 +98,16 @@ beforeAll(async () => {
       accountId: parcel.accountId,
       day: "2026-12-01",
       cents: 100,
+    });
+    await db.insert(t.holdings).values({
+      userId,
+      accountId: parcel.accountId,
+      securityId: "fund",
+      name: "Sample Fund",
+      quantity: 1,
+      price: 1,
+      cents: 100,
+      day: "2026-12-01",
     });
     await store.saveRule(q, {
       conditions: { text: "coffee" },

@@ -279,6 +279,56 @@ const toSecurity = (s: z.output<typeof security>): Security => ({
   cash: s.type === "cash" || s.is_cash_equivalent === true,
 });
 
+/** What investment accounts hold now, in US dollars. */
+export async function getHoldings(
+  login: PlaidLogin,
+  accessToken: string,
+  accountIds: string[],
+) {
+  const r = await call(
+    login,
+    "/investments/holdings/get",
+    { access_token: accessToken, options: { account_ids: accountIds } },
+    z.object({
+      holdings: z.array(
+        z.object({
+          account_id: z.string(),
+          security_id: z.string(),
+          quantity: z.number(),
+          institution_price: z.number(),
+          institution_value: z.number(),
+          cost_basis: z.number().nullish(),
+          iso_currency_code: z.string().nullish(),
+        }),
+      ),
+      securities: z.array(security.extend({ name: z.string().nullish() })),
+    }),
+  );
+  const byId = new Map(r.securities.map((s) => [s.security_id, s]));
+  return r.holdings
+    .filter((h) => (h.iso_currency_code ?? "USD") === "USD")
+    .map((h) => {
+      const s = byId.get(h.security_id);
+      const cash = s ? toSecurity(s).cash : false;
+      return {
+        plaidId: h.account_id,
+        securityId: h.security_id,
+        name:
+          s?.name || s?.ticker_symbol || (cash ? "Cash" : "Unnamed holding"),
+        ticker: s?.ticker_symbol ?? null,
+        cash,
+        quantity: h.quantity,
+        price: h.institution_price,
+        cents: Math.round(h.institution_value * 100),
+        // Some banks send zero when they don't know.
+        costCents:
+          !cash && h.cost_basis && h.cost_basis > 0
+            ? Math.round(h.cost_basis * 100)
+            : null,
+      };
+    });
+}
+
 /** What an investment account holds, and every trade in a date range. */
 export async function getShares(login: PlaidLogin, range: Range) {
   const now = await call(
