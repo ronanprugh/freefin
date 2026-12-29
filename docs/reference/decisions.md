@@ -64,6 +64,10 @@ owner's first password, and details chosen in the app replace it. Setting a new
 value takes over again and clears the username, so no email service is needed. It
 never applies to another user.
 
+**The admin resets other people's passwords with a link.** It works once, lasts a day
+and replaces any earlier link. The admin never sees the new password, and the old one
+works until the link is used. The owner's own account can't be reset this way.
+
 **Temporary passwords open nothing but the change page.** The site and its code
 are public, so a short or shared password must never reach transactions.
 

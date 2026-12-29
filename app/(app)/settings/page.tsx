@@ -7,10 +7,12 @@ import {
   CategoryManager,
   DeleteData,
 } from "@/components/settings";
+import { People } from "@/components/people";
 import { SignupKeys } from "@/components/signup-keys";
 import { ThemePicker } from "@/components/theme-picker";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
 import { loadBanks } from "@/lib/server/bank-sync";
+import { loadPeople } from "@/lib/server/resets";
 import { isAdmin, loadSignupKeys } from "@/lib/server/signup";
 import {
   countByCategory,
@@ -25,14 +27,16 @@ export const maxDuration = 300;
 
 export default async function SettingsPage() {
   const q = await requireUser();
-  const [categories, counts, accounts, banks, theme, keys] = await Promise.all([
-    loadCategories(),
-    countByCategory(),
-    loadAccounts(),
-    loadBanks(q),
-    loadTheme(),
-    isAdmin(q) ? loadSignupKeys(q) : null,
-  ]);
+  const [categories, counts, accounts, banks, theme, keys, people] =
+    await Promise.all([
+      loadCategories(),
+      countByCategory(),
+      loadAccounts(),
+      loadBanks(q),
+      loadTheme(),
+      isAdmin(q) ? loadSignupKeys(q) : null,
+      isAdmin(q) ? loadPeople(q) : null,
+    ]);
   return (
     <div className="page grid gap-10">
       <div>
@@ -95,6 +99,7 @@ export default async function SettingsPage() {
             can&apos;t see your data.
           </p>
           <SignupKeys keys={keys} />
+          {people && people.length > 0 && <People people={people} />}
         </section>
       )}
       {signInSkipped() ? (

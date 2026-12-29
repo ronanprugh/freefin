@@ -21,8 +21,9 @@ export default async function LoginPage() {
           Sign up with a key
         </Link>
         <p className="mt-4 text-sm">
-          Forgot it? If you run this app, use <code>pnpm password:set</code> in
-          the project folder.
+          Forgot it? Ask the person who runs this app for a reset link. If
+          that&apos;s you, use <code>pnpm password:set</code> in the project
+          folder.
         </p>
       </div>
     </main>

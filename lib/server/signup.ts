@@ -15,7 +15,7 @@ const LENGTH = 20;
 /** Only the person who runs the app can invite others. */
 export const isAdmin = (q: Pick<Scope, "userId">) => q.userId === OWNER_ID;
 
-function adminOnly(q: Scope) {
+export function adminOnly(q: Scope) {
   if (!isAdmin(q)) throw new UserError("Only the admin can do that.");
 }
 

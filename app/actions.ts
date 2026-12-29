@@ -11,6 +11,7 @@ import { passwordProblem, usernameProblem } from "@/lib/password-rules";
 import {
   changeSignIn,
   requireUser,
+  resetPassword,
   signIn,
   signOut,
   signUp,
@@ -23,6 +24,7 @@ import {
   type ImportPreview,
 } from "@/lib/server/imports";
 import { loadCategories } from "@/lib/server/queries";
+import { createReset } from "@/lib/server/resets";
 import { currentDay } from "@/lib/server/review";
 import { mine, type Scope } from "@/lib/server/scope";
 import { cancelSignupKey, createSignupKey } from "@/lib/server/signup";
@@ -101,6 +103,18 @@ export async function signUpAction(
     usernameProblem(username) ??
     passwordProblem(next, textField(form, "again")) ??
     (await signUp(textField(form, "key").slice(0, 60), username, next));
+  if (problem) return problem;
+  redirect("/");
+}
+
+export async function resetPasswordAction(
+  _previous: string | null,
+  form: FormData,
+): Promise<string | null> {
+  const next = textField(form, "next");
+  const problem =
+    passwordProblem(next, textField(form, "again")) ??
+    (await resetPassword(textField(form, "token").slice(0, 100), next));
   if (problem) return problem;
   redirect("/");
 }
@@ -393,6 +407,13 @@ export async function cancelSignupKeyAction(input: unknown) {
     await cancelSignupKey(q, v.id);
     return done("Key canceled.");
   });
+}
+
+export async function createResetAction(input: unknown) {
+  return run(z.object({ id }), input, async (q, v) => ({
+    message: "Reset link created.",
+    data: await createReset(q, v.id),
+  }));
 }
 
 // Recurring charges

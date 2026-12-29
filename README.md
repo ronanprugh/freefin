@@ -39,7 +39,8 @@ sets a short password that only opens the change-password page. Run step 3 again
 `APP_TIMEZONE` if you're not on US Central time.
 
 To let someone else in, create a key under Settings, Invite people, and send it to
-them. Each key signs up one person, who can't see your data.
+them. Each key signs up one person, who can't see your data. If they forget their password,
+create a reset link for them in the same place.
 
 ## Bank sync
 

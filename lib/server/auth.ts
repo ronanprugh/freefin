@@ -17,6 +17,7 @@ import {
   type Credential,
 } from "./credentials";
 import type { Scope } from "./scope";
+import { isResetOpen, redeemReset } from "./resets";
 import { createUser, isKeyOpen } from "./signup";
 
 const production = process.env.NODE_ENV === "production";
@@ -201,6 +202,25 @@ export async function signUp(
   await forgive(db, attempt);
   if (made === "username") return "That username is taken.";
   const credential = await credentialById(db, made.userId);
+  if (credential) await openSession(db, credential);
+  return null;
+}
+
+/** Sets a new password with a link from the admin and signs the user in. */
+export async function resetPassword(
+  token: string,
+  password: string,
+): Promise<string | null> {
+  const badLink =
+    "That link was already used or has expired. Ask for a new one.";
+  const db = await getDb();
+  const attempt = await startAttempt(db);
+  if (attempt === null) return TOO_MANY;
+  if (!(await isResetOpen(db, token))) return badLink;
+  const userId = await redeemReset(db, token, await hashPassword(password));
+  if (!userId) return badLink;
+  await forgive(db, attempt);
+  const credential = await credentialById(db, userId);
   if (credential) await openSession(db, credential);
   return null;
 }

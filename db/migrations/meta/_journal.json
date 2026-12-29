@@ -127,6 +127,13 @@
       "when": 1798506613856,
       "tag": "0017_signup_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798530937869,
+      "tag": "0018_password_resets",
+      "breakpoints": true
     }
   ]
 }

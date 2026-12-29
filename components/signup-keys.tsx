@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { cancelSignupKeyAction, createSignupKeyAction } from "@/app/actions";
 import type { SignupKeyView } from "@/lib/server/signup";
-import { useSave, useToast } from "./toast";
+import { OneTime } from "./one-time";
+import { useSave } from "./toast";
 
 const day = (d: Date) =>
   d.toLocaleDateString("en-US", {
@@ -16,15 +17,8 @@ const day = (d: Date) =>
 /** For the admin: makes keys that each let one person sign up. */
 export function SignupKeys({ keys }: { keys: SignupKeyView[] }) {
   const [busy, save] = useSave();
-  const show = useToast();
   const [note, setNote] = useState("");
   const [made, setMade] = useState<{ key: string; note: string } | null>(null);
-
-  const copy = (text: string, what: string) =>
-    navigator.clipboard.writeText(text).then(
-      () => show(`${what} copied.`),
-      () => show("Couldn't copy. Select the key and copy it.", true),
-    );
 
   return (
     <>
@@ -56,31 +50,18 @@ export function SignupKeys({ keys }: { keys: SignupKeyView[] }) {
       </form>
 
       {made && (
-        <div className="mt-4 rounded-xl bg-ask-ground px-4 py-3">
-          <p className="font-semibold text-ask">
-            Copy this{made.note && ` for ${made.note}`} now. It won&apos;t be
-            shown again.
-          </p>
-          <p className="mt-2 font-mono text-lg break-all select-all">
-            {made.key}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <button
-              className="button-quiet"
-              onClick={() =>
-                copy(`${location.origin}/signup#key=${made.key}`, "Link")
-              }
-            >
-              Copy sign-up link
-            </button>
-            <button
-              className="button-quiet"
-              onClick={() => copy(made.key, "Key")}
-            >
-              Copy key
-            </button>
-          </div>
-        </div>
+        <OneTime
+          title={`Copy this${made.note && ` for ${made.note}`} now. It won't be shown again.`}
+          text={made.key}
+          copies={[
+            {
+              label: "Copy sign-up link",
+              what: "Link",
+              text: `${location.origin}/signup#key=${made.key}`,
+            },
+            { label: "Copy key", what: "Key", text: made.key },
+          ]}
+        />
       )}
 
       {keys.length > 0 && (

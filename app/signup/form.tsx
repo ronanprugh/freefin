@@ -1,29 +1,24 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import { signUpAction } from "@/app/actions";
+import { useLinkSecret } from "@/components/link-secret";
 import { MIN_PASSWORD } from "@/lib/password-rules";
 
 export function SignUpForm() {
   const [problem, submit, busy] = useActionState(signUpAction, null);
-  const key = useRef<HTMLInputElement>(null);
   // Controlled, so they survive the reset after a rejected attempt.
   const [values, setValues] = useState({ key: "", username: "" });
 
-  // A link carries the key after "#", which browsers never send to a server.
-  useEffect(() => {
-    const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
-    if (!fromLink || !key.current) return;
-    history.replaceState(null, "", location.pathname);
-    setValues((v) => ({ ...v, key: fromLink.slice(0, 60) }));
-  }, []);
+  useLinkSecret("key", (key) => {
+    if (key) setValues((v) => ({ ...v, key }));
+  });
 
   return (
     <form action={submit} className="grid gap-4">
       <label>
         <span className="label">Sign-up key</span>
         <input
-          ref={key}
           className="field"
           name="key"
           autoComplete="off"

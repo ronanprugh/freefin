@@ -387,6 +387,15 @@ export const signupKeys = pgTable("signup_keys", {
   createdAt,
 });
 
+/** A link from the admin that sets a new password. One per user at a time. */
+export const passwordResets = pgTable("password_resets", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 export const loginFailures = pgTable(
   "login_failures",
   {
