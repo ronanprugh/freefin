@@ -38,6 +38,7 @@ const tables = {
   plaidKeys: t.plaidKeys,
   bankLinks: t.bankLinks,
   bankAccounts: t.bankAccounts,
+  apiKeys: t.apiKeys,
   undoLog: t.undoLog,
 };
 /** Everything a user owns, in a stable order. */
@@ -98,6 +99,13 @@ beforeAll(async () => {
       accountId: parcel.accountId,
       day: "2026-12-01",
       cents: 100,
+    });
+    await db.insert(t.apiKeys).values({
+      id: `key-${userId}`,
+      userId,
+      keyHash: `hash-${userId}`,
+      name: "Sample",
+      access: "read",
     });
     await db.insert(t.holdings).values({
       userId,

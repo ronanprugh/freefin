@@ -64,6 +64,12 @@ owner's first password, and details chosen in the app replace it. Setting a new
 value takes over again and clears the username, so no email service is needed. It
 never applies to another user.
 
+**The API is one list of actions.** `lib/api` holds what each takes, what it does and
+whether it changes anything. The API runs them, and so will anything else for programs.
+They call the same code as the pages, as the key's user. Deleting, linking banks, Plaid
+keys and sign-in are left out, because a mistake there is hard to undo. Money is dollars
+there, since people and models misread cents.
+
 **Holdings are saved at each sync, replacing the last ones.** The daily job keeps them
 fresh, so opening a page never calls Plaid. A bank that doesn't share holdings doesn't
 fail its sync.

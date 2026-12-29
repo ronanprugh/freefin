@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, lt } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
@@ -63,11 +64,22 @@ export const currentSession = cache(async (): Promise<SignedIn> => {
 export const isSignedIn = async () =>
   signInSkipped() || (await currentSession()).state === "in";
 
+const acting = new AsyncLocalStorage<Scope>();
+
+/**
+ * Runs work as a user whose API key was checked, in place of a session. Only
+ * lib/api uses this.
+ */
+export const asUser = <T>(q: Scope, work: () => Promise<T>): Promise<T> =>
+  acting.run(q, work);
+
 /**
  * Call first in every page, action and route that touches data, and use what it
  * returns for every query.
  */
 export async function requireUser(): Promise<Scope> {
+  const caller = acting.getStore();
+  if (caller) return caller;
   if (signInSkipped()) return { db: await getDb(), userId: OWNER_ID };
   const session = await currentSession();
   if (session.state === "out") redirect("/login");

@@ -3,6 +3,7 @@
 ```
 app/(app)/        screens, behind the session check in layout.tsx
 app/actions.ts    every write: session, validation, work, refresh
+app/api/v1/         the API: key, then one action from lib/api
 app/export/       CSV download
 components/       interface
 lib/import/       csv.ts reads files, plan.ts compares them with what's stored

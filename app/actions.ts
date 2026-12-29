@@ -16,6 +16,7 @@ import {
   signOut,
   signUp,
 } from "@/lib/server/auth";
+import { createApiKey, removeApiKey } from "@/lib/server/api-keys";
 import * as banks from "@/lib/server/bank-sync";
 import {
   commitImport,
@@ -414,6 +415,26 @@ export async function createResetAction(input: unknown) {
     message: "Reset link created.",
     data: await createReset(q, v.id),
   }));
+}
+
+// API keys
+
+export async function createApiKeyAction(input: unknown) {
+  return run(
+    z.object({ name, access: z.enum(["read", "change"]) }),
+    input,
+    async (q, v) => ({
+      message: "Key created.",
+      data: await createApiKey(q, v.name, v.access),
+    }),
+  );
+}
+
+export async function removeApiKeyAction(input: unknown) {
+  return run(z.object({ id }), input, async (q, v) => {
+    await removeApiKey(q, v.id);
+    return done("Key removed. It no longer works.");
+  });
 }
 
 // Recurring charges

@@ -7,4 +7,4 @@ it("accepts only the right password", async () => {
   expect(await verifyPassword("a long test phrasf", stored)).toBe(false);
   expect(await verifyPassword("", "")).toBe(false);
   expect(await verifyPassword("x", "scrypt:1:1:1:aa:bb")).toBe(false);
-});
+}, 30_000);

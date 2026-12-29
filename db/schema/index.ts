@@ -408,6 +408,17 @@ export const sessions = pgTable("sessions", {
   passwordVersion: text("password_version").notNull().default(""),
 });
 
+/** Lets a program use the API as one user. The key itself is never stored. */
+export const apiKeys = pgTable("api_keys", {
+  id: text("id").primaryKey(),
+  userId: userId(),
+  keyHash: text("key_hash").notNull().unique(),
+  name: text("name").notNull(),
+  access: text("access").$type<"read" | "change">().notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt,
+});
+
 /** Each lets one person sign up. The key itself is never stored. */
 export const signupKeys = pgTable("signup_keys", {
   id: text("id").primaryKey(),

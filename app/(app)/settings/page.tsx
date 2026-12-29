@@ -7,11 +7,13 @@ import {
   CategoryManager,
   DeleteData,
 } from "@/components/settings";
+import { ApiKeys } from "@/components/api-keys";
 import { People } from "@/components/people";
 import { SignupKeys } from "@/components/signup-keys";
 import { ThemePicker } from "@/components/theme-picker";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
 import { loadBanks } from "@/lib/server/bank-sync";
+import { loadApiKeys } from "@/lib/server/api-keys";
 import { loadPeople } from "@/lib/server/resets";
 import { isAdmin, loadSignupKeys } from "@/lib/server/signup";
 import {
@@ -27,7 +29,7 @@ export const maxDuration = 300;
 
 export default async function SettingsPage() {
   const q = await requireUser();
-  const [categories, counts, accounts, banks, theme, keys, people] =
+  const [categories, counts, accounts, banks, theme, keys, people, apiKeys] =
     await Promise.all([
       loadCategories(),
       countByCategory(),
@@ -36,6 +38,7 @@ export default async function SettingsPage() {
       loadTheme(),
       isAdmin(q) ? loadSignupKeys(q) : null,
       isAdmin(q) ? loadPeople(q) : null,
+      loadApiKeys(q),
     ]);
   return (
     <div className="page grid gap-10">
@@ -90,6 +93,15 @@ export default async function SettingsPage() {
           Export CSV
         </a>
         <DeleteData linked={banks.links.length > 0} />
+      </section>
+      <section>
+        <h2>API access</h2>
+        <p className="mt-1 text-soft">
+          An API key lets another program use your data here. It can&apos;t
+          delete anything, link banks or change your sign-in. An AI app that
+          uses it sends what it reads to that AI company.
+        </p>
+        <ApiKeys keys={apiKeys} />
       </section>
       {keys && (
         <section>
