@@ -53,8 +53,11 @@ look far too low.
 Links between those tables include it, so the database itself refuses to connect
 two users' rows. Categories are per user, and starter ones share the same ids.
 
-**No sign-up page.** The migrations create one user, `owner`. Adding others needs
-a way to create them with their starter categories, which isn't built.
+**Signing up takes a key from the admin.** The admin is the first user, `owner`, whom
+the migrations create. Each key works once: using it and creating the user happen in one
+transaction. Only a key's hash is stored, so it is shown once. A sign-up link carries the
+key after `#`, which browsers don't send, so it stays out of server logs. Attempts share
+the limits on wrong passwords.
 
 **Recovery goes through the hosting account.** `APP_PASSWORD_HASH` sets the
 owner's first password, and details chosen in the app replace it. Setting a new

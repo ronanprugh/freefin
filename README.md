@@ -38,6 +38,9 @@ username or password under Settings. If you forget either, run step 4 again. `pn
 sets a short password that only opens the change-password page. Run step 3 again whenever `db/migrations` changes. Set
 `APP_TIMEZONE` if you're not on US Central time.
 
+To let someone else in, create a key under Settings, Invite people, and send it to
+them. Each key signs up one person, who can't see your data.
+
 ## Bank sync
 
 Optional. Each user links their own banks with their own

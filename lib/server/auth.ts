@@ -17,6 +17,7 @@ import {
   type Credential,
 } from "./credentials";
 import type { Scope } from "./scope";
+import { createUser, isKeyOpen } from "./signup";
 
 const production = process.env.NODE_ENV === "production";
 // The __Host- prefix makes browsers insist on HTTPS and this exact host.
@@ -25,6 +26,7 @@ const SESSION_DAYS = 30;
 const WINDOW_MS = 15 * 60_000;
 const MAX_PER_ADDRESS = 5;
 const MAX_TOTAL = 30;
+const TOO_MANY = "Too many attempts. Wait 15 minutes, then try again.";
 const WRONG = "That username or password isn't right.";
 
 /** Only on a developer's machine, and only until a password is set. */
@@ -75,12 +77,8 @@ export async function requireUser(): Promise<Scope> {
 /** Checked when nobody has that username, so both answers take as long. */
 const nobody = hashPassword(randomBytes(16).toString("hex"));
 
-/** Checks a password under the attempt limits. Returns what went wrong. */
-async function checkPassword(
-  db: DB,
-  password: string,
-  credential: Credential | null,
-): Promise<string | null> {
+/** Counts an attempt to get in. Null when there have been too many. */
+async function startAttempt(db: DB): Promise<number | null> {
   const address =
     (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
@@ -97,15 +95,25 @@ async function checkPassword(
     .from(loginFailures)
     .where(eq(loginFailures.address, address));
   const [all] = await db.select({ n: count() }).from(loginFailures);
-  if (here.n > MAX_PER_ADDRESS || all.n > MAX_TOTAL)
-    return "Too many attempts. Wait 15 minutes, then try again.";
+  return here.n > MAX_PER_ADDRESS || all.n > MAX_TOTAL ? null : attempt.id;
+}
+const forgive = (db: DB, attempt: number) =>
+  db.delete(loginFailures).where(eq(loginFailures.id, attempt));
 
+/** Checks a password under the attempt limits. Returns what went wrong. */
+async function checkPassword(
+  db: DB,
+  password: string,
+  credential: Credential | null,
+): Promise<string | null> {
+  const attempt = await startAttempt(db);
+  if (attempt === null) return TOO_MANY;
   const right = await verifyPassword(
     password,
     credential?.hash ?? (await nobody),
   );
   if (!credential || !right) return WRONG;
-  await db.delete(loginFailures).where(eq(loginFailures.id, attempt.id));
+  await forgive(db, attempt);
   return null;
 }
 
@@ -172,6 +180,28 @@ export async function changeSignIn(
   await db.delete(sessions).where(eq(sessions.userId, credential.userId));
   const changed = await credentialById(db, credential.userId);
   if (changed) await openSession(db, changed);
+  return null;
+}
+
+/** Creates a user with a sign-up key and signs them in. */
+export async function signUp(
+  key: string,
+  username: string,
+  password: string,
+): Promise<string | null> {
+  const badKey = "That sign-up key isn't right, or it was already used.";
+  const db = await getDb();
+  const attempt = await startAttempt(db);
+  if (attempt === null) return TOO_MANY;
+  // First, so that only someone with a key learns which usernames exist.
+  if (!(await isKeyOpen(db, key))) return badKey;
+  const hash = await hashPassword(password);
+  const made = await createUser(db, { key, username, hash });
+  if (made === "key") return badKey;
+  await forgive(db, attempt);
+  if (made === "username") return "That username is taken.";
+  const credential = await credentialById(db, made.userId);
+  if (credential) await openSession(db, credential);
   return null;
 }
 

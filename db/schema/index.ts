@@ -376,6 +376,17 @@ export const sessions = pgTable("sessions", {
   passwordVersion: text("password_version").notNull().default(""),
 });
 
+/** Each lets one person sign up. The key itself is never stored. */
+export const signupKeys = pgTable("signup_keys", {
+  id: text("id").primaryKey(),
+  keyHash: text("key_hash").notNull().unique(),
+  /** Who the admin made it for. */
+  note: text("note").notNull().default(""),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  usedBy: text("used_by").references(() => users.id),
+  createdAt,
+});
+
 export const loginFailures = pgTable(
   "login_failures",
   {

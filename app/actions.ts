@@ -8,7 +8,13 @@ import { csvProfiles, users } from "@/db/schema";
 import { addDays } from "@/lib/dates";
 import { hasCondition } from "@/lib/classify";
 import { passwordProblem, usernameProblem } from "@/lib/password-rules";
-import { changeSignIn, requireUser, signIn, signOut } from "@/lib/server/auth";
+import {
+  changeSignIn,
+  requireUser,
+  signIn,
+  signOut,
+  signUp,
+} from "@/lib/server/auth";
 import * as banks from "@/lib/server/bank-sync";
 import {
   commitImport,
@@ -19,6 +25,7 @@ import {
 import { loadCategories } from "@/lib/server/queries";
 import { currentDay } from "@/lib/server/review";
 import { mine, type Scope } from "@/lib/server/scope";
+import { cancelSignupKey, createSignupKey } from "@/lib/server/signup";
 import * as store from "@/lib/server/transactions";
 import { HISTORY_DAYS, SYNC_RANGES, type SyncRange } from "@/lib/sync-range";
 import { fromFile, PRESET_IDS } from "@/lib/themes";
@@ -80,6 +87,20 @@ export async function signInAction(
   const password = textField(form, "password");
   if (!password || password.length > 500) return "Enter your password.";
   const problem = await signIn(username, password);
+  if (problem) return problem;
+  redirect("/");
+}
+
+export async function signUpAction(
+  _previous: string | null,
+  form: FormData,
+): Promise<string | null> {
+  const username = textField(form, "username").trim();
+  const next = textField(form, "next");
+  const problem =
+    usernameProblem(username) ??
+    passwordProblem(next, textField(form, "again")) ??
+    (await signUp(textField(form, "key").slice(0, 60), username, next));
   if (problem) return problem;
   redirect("/");
 }
@@ -352,6 +373,26 @@ export async function changeRuleAction(input: unknown) {
       return done(v.change === "delete" ? "Rule deleted." : "Rules updated.");
     },
   );
+}
+
+// Sign-up keys, which only the admin can make
+
+export async function createSignupKeyAction(input: unknown) {
+  return run(
+    z.object({ note: z.string().trim().max(60) }),
+    input,
+    async (q, v) => ({
+      message: "Key created.",
+      data: await createSignupKey(q, v.note),
+    }),
+  );
+}
+
+export async function cancelSignupKeyAction(input: unknown) {
+  return run(z.object({ id }), input, async (q, v) => {
+    await cancelSignupKey(q, v.id);
+    return done("Key canceled.");
+  });
 }
 
 // Recurring charges

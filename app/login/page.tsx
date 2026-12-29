@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentSession, signInSkipped } from "@/lib/server/auth";
 import { LoginForm } from "./form";
@@ -16,8 +17,12 @@ export default async function LoginPage() {
           This is a private budget. Sign in to open it.
         </p>
         <LoginForm />
+        <Link className="button-quiet mt-3 w-full" href="/signup">
+          Sign up with a key
+        </Link>
         <p className="mt-4 text-sm">
-          Forgot it? Run <code>pnpm password:set</code> in the project folder.
+          Forgot it? If you run this app, use <code>pnpm password:set</code> in
+          the project folder.
         </p>
       </div>
     </main>

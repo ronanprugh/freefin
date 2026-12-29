@@ -7,9 +7,11 @@ import {
   CategoryManager,
   DeleteData,
 } from "@/components/settings";
+import { SignupKeys } from "@/components/signup-keys";
 import { ThemePicker } from "@/components/theme-picker";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
 import { loadBanks } from "@/lib/server/bank-sync";
+import { isAdmin, loadSignupKeys } from "@/lib/server/signup";
 import {
   countByCategory,
   loadAccounts,
@@ -23,12 +25,13 @@ export const maxDuration = 300;
 
 export default async function SettingsPage() {
   const q = await requireUser();
-  const [categories, counts, accounts, banks, theme] = await Promise.all([
+  const [categories, counts, accounts, banks, theme, keys] = await Promise.all([
     loadCategories(),
     countByCategory(),
     loadAccounts(),
     loadBanks(q),
     loadTheme(),
+    isAdmin(q) ? loadSignupKeys(q) : null,
   ]);
   return (
     <div className="page grid gap-10">
@@ -84,6 +87,16 @@ export default async function SettingsPage() {
         </a>
         <DeleteData linked={banks.links.length > 0} />
       </section>
+      {keys && (
+        <section>
+          <h2>Invite people</h2>
+          <p className="mt-1 text-soft">
+            Each key lets one person sign up, once. They get their own space and
+            can&apos;t see your data.
+          </p>
+          <SignupKeys keys={keys} />
+        </section>
+      )}
       {signInSkipped() ? (
         <p className="text-soft">
           Sign-in is off because this is a local copy with no password set.
