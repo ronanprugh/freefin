@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { bankLinks, transactions } from "@/db/schema";
+import { bankLinks, budgets, transactions } from "@/db/schema";
 import { hasCondition } from "@/lib/classify";
 import * as banks from "@/lib/server/bank-sync";
 import { loadCategories, loadRecurring, loadRules } from "@/lib/server/queries";
@@ -239,6 +239,51 @@ export const CHANGES = [
         await store.createCategory(q, v.name, v.kind);
       }
       return { saved: v.name };
+    },
+  }),
+  action({
+    name: "set_budget",
+    title: "Set budget targets",
+    description:
+      "Sets monthly spending targets. Categories left out don't change, and a target of null removes one. The answer has each earlier target, because undo_last doesn't cover this.",
+    access: "change",
+    undoable: false,
+    input: z.object({
+      targets: z
+        .array(
+          z.object({
+            category,
+            target: dollars
+              .min(0.01)
+              .nullable()
+              .describe("Dollars a month, or null for none."),
+          }),
+        )
+        .min(1)
+        .max(100),
+    }),
+    work: async (q, v) => {
+      const before = await q.db.select().from(budgets).where(mine(q, budgets));
+      const list = [];
+      for (const t of v.targets) {
+        const { id, name } = await findCategory(t.category);
+        list.push({
+          name,
+          categoryId: id,
+          cents: t.target === null ? null : toCents(t.target),
+        });
+      }
+      await store.saveBudget(q, list);
+      return {
+        saved: list.map((t) => {
+          const was = before.find((b) => b.categoryId === t.categoryId);
+          return {
+            category: t.name,
+            target: t.cents === null ? null : usd(t.cents),
+            previous_target: was ? usd(was.cents) : null,
+          };
+        }),
+      };
     },
   }),
   action({

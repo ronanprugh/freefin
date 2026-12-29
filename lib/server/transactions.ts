@@ -3,6 +3,7 @@ import type { Hidden } from "@/lib/recurring";
 import { asc, desc, eq, inArray, max, min, ne } from "drizzle-orm";
 import {
   accounts,
+  budgets,
   categories,
   csvProfiles,
   merchantNames,
@@ -15,6 +16,7 @@ import {
   recurringHidden,
   uploads,
 } from "@/db/schema";
+import { canBudget } from "@/lib/budget";
 import { classify, ruleMatches } from "@/lib/classify";
 import { findAccount } from "@/lib/import/accounts";
 import { askedTooLongAgo } from "@/lib/server/review";
@@ -619,6 +621,16 @@ export async function mergeCategory(q: Scope, from: string, into: string) {
       .update(rules)
       .set(where)
       .where(mine(tx, rules, eq(rules.categoryId, from)));
+    // A category without a target stays without one, so nothing is hidden.
+    const targets = await tx.db
+      .select()
+      .from(budgets)
+      .where(mine(tx, budgets, inArray(budgets.categoryId, [from, into])));
+    if (targets.length === 2)
+      await tx.db
+        .update(budgets)
+        .set({ cents: targets[0].cents + targets[1].cents })
+        .where(mine(tx, budgets, eq(budgets.categoryId, into)));
     // Saved undo steps may name the category that is about to go.
     await tx.db.delete(undoLog).where(mine(tx, undoLog));
     await tx.db
@@ -650,6 +662,36 @@ export async function showRecurring(
     );
 }
 
+/** Sets monthly targets. Null removes one; categories left out don't change. */
+export async function saveBudget(
+  q: Scope,
+  targets: { categoryId: string; cents: number | null }[],
+) {
+  await inTransaction(q, async (tx) => {
+    const allowed = new Set(
+      (await tx.db.select().from(categories).where(mine(tx, categories)))
+        .filter(canBudget)
+        .map((c) => c.id),
+    );
+    if (targets.some((t) => !allowed.has(t.categoryId)))
+      throw new UserError("Only spending categories can have a target.");
+    for (const { categoryId, cents } of targets) {
+      if (cents === null)
+        await tx.db
+          .delete(budgets)
+          .where(mine(tx, budgets, eq(budgets.categoryId, categoryId)));
+      else
+        await tx.db
+          .insert(budgets)
+          .values({ userId: q.userId, categoryId, cents })
+          .onConflictDoUpdate({
+            target: [budgets.userId, budgets.categoryId],
+            set: { cents },
+          });
+    }
+  });
+}
+
 /** Keeps the user, their sign-in and their categories. */
 export async function deleteEverything(q: Scope) {
   await inTransaction(q, async (tx) => {
@@ -659,6 +701,7 @@ export async function deleteEverything(q: Scope) {
       rules,
       merchantNames,
       recurringHidden,
+      budgets,
       csvProfiles,
       undoLog,
       uploads,

@@ -87,8 +87,8 @@ it("lists only what a key can do", async () => {
   const names = async (key: string) =>
     (await call(null, {}, key)).body.actions.map((x: Loose) => x.name);
   expect(await names(keys.change)).toEqual(ACTIONS.map((x) => x.name));
-  expect(ACTIONS).toHaveLength(21);
-  expect(await names(keys.read)).toHaveLength(10);
+  expect(ACTIONS).toHaveLength(23);
+  expect(await names(keys.read)).toHaveLength(11);
   for (const x of ACTIONS.filter((x) => x.access === "change"))
     expect((await call(x.name, {}, keys.read)).status).toBe(403);
 });
@@ -184,6 +184,33 @@ it("settles a review and marks recurring charges", async () => {
   expect(hidden.marked_not_recurring[0].id).toBe(charge.id);
   await ok("mark_recurring", { id: charge.id, recurring: true });
   expect((await ok("list_recurring")).marked_not_recurring).toEqual([]);
+});
+
+it("sets budget targets and reports against them", async () => {
+  const targets = [
+    { category: "groceries", target: 400 },
+    { category: "Travel", target: 0.5 },
+  ];
+  await ok("set_budget", { targets });
+  const s = await ok("get_spending", { month: "2026-12" });
+  const spent = s.categories.find((c: Loose) => c.category === "Groceries");
+  const b = await ok("get_budget");
+  expect(b.categories[0]).toMatchObject({
+    category: "Groceries",
+    target: 400,
+    spent: spent.spent,
+  });
+  expect(b.total.target).toBe(400.5);
+  const rest = b.without_target.reduce((n: number, c: Loose) => n + c.spent, 0);
+  expect(b.total.spent + rest).toBeCloseTo(s.spent, 2);
+  const undone = await ok("set_budget", {
+    targets: [{ category: "Travel", target: null }],
+  });
+  expect(undone.saved[0]).toMatchObject({ target: null, previous_target: 0.5 });
+  expect((await ok("get_budget")).categories).toHaveLength(1);
+  const income = { targets: [{ category: "Income", target: 5 }] };
+  expect((await call("set_budget", income)).status).toBe(400);
+  expect((await call("get_budget", { month: "2027-02" })).status).toBe(400);
 });
 
 it("creates and renames a category", async () => {

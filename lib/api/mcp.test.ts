@@ -55,7 +55,7 @@ it("offers every action as a tool, marked by what it does", async () => {
     ]);
   expect(
     tools.filter((x) => x.annotations?.destructiveHint).map((x) => x.name),
-  ).toEqual(["save_rule", "change_rule", "save_category"]);
+  ).toEqual(["save_rule", "change_rule", "save_category", "set_budget"]);
   await client.close();
 });
 
@@ -83,7 +83,7 @@ it("changes only the key's own data, and explains mistakes", async () => {
 
 it("gives a read-only key nothing that changes data", async () => {
   const client = await connect(keys.read);
-  expect((await client.listTools()).tools).toHaveLength(10);
+  expect((await client.listTools()).tools).toHaveLength(11);
   const call = client
     .callTool({
       name: "save_category",

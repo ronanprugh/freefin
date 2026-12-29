@@ -28,6 +28,7 @@ const tables = {
   balances: t.balances,
   holdings: t.holdings,
   categories: t.categories,
+  budgets: t.budgets,
   rules: t.rules,
   transactions: t.transactions,
   splits: t.splits,
@@ -121,6 +122,10 @@ beforeAll(async () => {
       conditions: { text: "coffee" },
       categoryId: "gifts",
     });
+    await store.saveBudget(q, [
+      { categoryId: "dining", cents: 100_00 },
+      { categoryId: "travel", cents: 50_00 },
+    ]);
     await store.renameMerchant(q, parcel.id, "Parcel");
     await store.hideRecurring(q, {
       merchantKey: parcel.merchantKey,
@@ -168,6 +173,10 @@ it("ignores another user's ids in every change", async () => {
     categoryId: "travel",
   });
   await store.setRuleEnabled(b, rule.id, false);
+  await store.saveBudget(b, [
+    { categoryId: "dining", cents: 1 },
+    { categoryId: "travel", cents: null },
+  ]);
   await store.showRecurring(b, {
     merchantKey: theirs.merchantKey,
     period: "month",
@@ -198,6 +207,7 @@ it("keeps wide changes to one user", async () => {
   const left = await everything(b);
   expect(left.transactions).toHaveLength(0);
   expect(left.splits).toHaveLength(0);
+  expect(left.budgets).toHaveLength(0);
   expect(left.categories).not.toHaveLength(0);
 });
 

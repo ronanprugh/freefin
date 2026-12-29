@@ -9,6 +9,7 @@ import {
   latestMonth,
   loadAccounts,
   loadBalances,
+  loadBudget,
   loadCategories,
   loadHoldings,
   loadIncome,
@@ -203,6 +204,45 @@ export const READS = [
         })),
         months: s.trend.map((m) => ({ month: m.month, spent: usd(m.spent) })),
         added_to_investments: usd(invested.added),
+      };
+    },
+  }),
+  action({
+    name: "get_budget",
+    title: "Get the budget",
+    description:
+      "Monthly targets and how one month compares: spent, percent of the target, and pace, which is how much of the target would usually be spent by today, judging by when past spending fell in the month. State is over (past the target), ahead (spending faster than usual), on or under. Leave month out for this month. usual_spending is a typical month, for suggesting targets.",
+    access: "read",
+    input: z.object({ month: month.optional() }),
+    work: async (_q, v) => {
+      const now = currentDay().slice(0, 7);
+      const asked = v.month ?? now;
+      if (asked > now) throw new UserError("That month hasn't started yet.");
+      const [{ budget: b, inMonth, choices, usualIncome }, name] =
+        await Promise.all([loadBudget(asked), categoryNames()]);
+      const shape = (l: Omit<(typeof b.lines)[number], "categoryId">) => ({
+        target: usd(l.target),
+        spent: usd(l.spent),
+        percent_spent: l.percent,
+        pace: usd(l.pace),
+        state: l.state,
+      });
+      return {
+        month: asked,
+        so_far: inMonth,
+        total: b.lines.length ? shape(b) : null,
+        categories: b.lines.map((l) => ({
+          category: name(l.categoryId),
+          ...shape(l),
+        })),
+        without_target: b.rest.map((r) => ({
+          category: name(r.categoryId),
+          spent: usd(r.spent),
+        })),
+        usual_income: usd(usualIncome),
+        usual_spending: choices
+          .filter((c) => c.usual > 0)
+          .map((c) => ({ category: c.name, spent: usd(c.usual) })),
       };
     },
   }),

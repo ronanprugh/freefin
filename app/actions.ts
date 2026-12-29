@@ -437,6 +437,21 @@ export async function removeApiKeyAction(input: unknown) {
   });
 }
 
+// Budget
+
+export async function saveBudgetAction(input: unknown) {
+  return run(
+    z
+      .array(z.object({ categoryId: id, cents: cents.positive().nullable() }))
+      .max(500),
+    input,
+    async (q, targets) => {
+      await store.saveBudget(q, targets);
+      return done("Budget saved.");
+    },
+  );
+}
+
 // Recurring charges
 
 const recurring = z.object({

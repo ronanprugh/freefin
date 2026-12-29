@@ -6,10 +6,11 @@ import { undoAction } from "@/app/actions";
 import { Logo } from "./logo";
 import { useSave } from "./toast";
 
-/** Six links fit on a phone. The others open from Settings. */
-const NOT_ON_PHONES = ["/rules", "/import"];
+/** Six links fit on a small screen. The others open from Settings. */
+const NOT_ON_SMALL = ["/income", "/rules", "/import"];
 const LINKS = [
   ["/", "Spending"],
+  ["/budget", "Budget"],
   ["/income", "Income"],
   ["/recurring", "Recurring"],
   ["/accounts", "Accounts"],
@@ -54,13 +55,13 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
         aria-label="Main"
         className="border-line bg-ground max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:border-t max-sm:pb-[env(safe-area-inset-bottom)]"
       >
-        <ul className="mx-auto flex max-w-4xl max-sm:px-1 sm:gap-4 sm:px-6 md:gap-6">
+        <ul className="mx-auto flex max-w-4xl max-sm:px-1 sm:gap-6 sm:px-6 lg:gap-4">
           {LINKS.map(([href, label]) => (
             <li
               key={href}
               className={
-                NOT_ON_PHONES.includes(href)
-                  ? "max-sm:hidden"
+                NOT_ON_SMALL.includes(href)
+                  ? "max-lg:hidden"
                   : "max-sm:flex-auto"
               }
             >

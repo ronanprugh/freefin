@@ -148,6 +148,13 @@
       "when": 1798531587925,
       "tag": "0020_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798559762512,
+      "tag": "0021_budgets",
+      "breakpoints": true
     }
   ]
 }

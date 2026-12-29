@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { count, eq, sql } from "drizzle-orm";
 import { openEmbedded, type DB } from "@/db";
-import { rules, splits, transactions } from "@/db/schema";
+import { budgets, rules, splits, transactions } from "@/db/schema";
 import { guessMapping, readCsv, toRows } from "@/lib/import/csv";
 import type { IncomingRow } from "@/lib/types";
 import { OWNER_ID } from "./credentials";
@@ -269,7 +269,17 @@ it("refuses a split that doesn't add up", async () => {
 });
 
 it("moves everything when merging a category", async () => {
+  await store.saveBudget(q, [
+    { categoryId: "dining", cents: 100_00 },
+    { categoryId: "groceries", cents: 200_00 },
+  ]);
   await store.mergeCategory(q, "dining", "groceries");
+  expect(await db.select().from(budgets)).toMatchObject([
+    { categoryId: "groceries", cents: 300_00 },
+  ]);
+  await expect(
+    store.saveBudget(q, [{ categoryId: "income", cents: 1 }]),
+  ).rejects.toThrow(/spending categories/);
   expect((await latest("Noodle House")).categoryId).toBe("groceries");
   await expect(
     store.mergeCategory(q, "uncategorized", "other"),

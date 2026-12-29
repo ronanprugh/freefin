@@ -17,6 +17,7 @@ import {
   accounts,
   balances,
   bankAccounts,
+  budgets,
   bankLinks,
   categories,
   holdings,
@@ -30,6 +31,13 @@ import {
 } from "@/db/schema";
 import { builtInLogo } from "@/lib/bank-logos";
 import { addMonths, daysInMonth, isMonth } from "@/lib/dates";
+import {
+  budgetFor,
+  canBudget,
+  pastMonths,
+  USUAL_MONTHS,
+  usualCents,
+} from "@/lib/budget";
 import { incomeFor } from "@/lib/income";
 import { investmentYear } from "@/lib/investments";
 import { totalByDay, totalNow, type Tracked } from "@/lib/net-worth";
@@ -41,7 +49,7 @@ import {
   shownCategory,
 } from "@/lib/server/review";
 import { mine } from "@/lib/server/scope";
-import { flows, investing, summarize } from "@/lib/spending";
+import { flows, investing, summarize, type Flow } from "@/lib/spending";
 import {
   UNCATEGORIZED,
   type CategoryKind,
@@ -366,6 +374,51 @@ export async function loadSpending(month: string) {
     invested: investing(txns, month),
     inMonth,
     txns: txns.filter((t) => t.date.startsWith(month)),
+  };
+}
+
+/** A month against the monthly targets, and what's usual for setting them. */
+export async function loadBudget(month: string) {
+  const q = await requireUser();
+  const [txns, list, targets] = await Promise.all([
+    loadTxns({
+      from: `${addMonths(month, -USUAL_MONTHS)}-01`,
+      before: `${addMonths(month, 1)}-01`,
+    }),
+    loadCategories(),
+    q.db.select().from(budgets).where(mine(q, budgets)),
+  ]);
+  const day = currentDay();
+  const inMonth = month === day.slice(0, 7);
+  const all = flows(
+    txns.map((t) => ({ ...t, categorySource: t.source })),
+    new Map(list.map((c) => [c.id, c.kind])),
+  );
+  const past = pastMonths(all, month);
+  const usual = (pick: (f: Flow) => number) =>
+    usualCents(
+      past.map((m) =>
+        all
+          .filter((f) => f.date.startsWith(m))
+          .reduce((n, f) => n + pick(f), 0),
+      ),
+    );
+  const set = new Map(targets.map((t) => [t.categoryId, t.cents]));
+  return {
+    inMonth,
+    budget: budgetFor(
+      all,
+      set,
+      month,
+      inMonth ? Number(day.slice(8)) : daysInMonth(month),
+    ),
+    choices: list.filter(canBudget).map((c) => ({
+      id: c.id,
+      name: c.name,
+      target: set.get(c.id) ?? null,
+      usual: usual((f) => (f.categoryId === c.id ? f.spent : 0)),
+    })),
+    usualIncome: usual((f) => f.earned),
   };
 }
 

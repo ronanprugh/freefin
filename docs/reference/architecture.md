@@ -11,6 +11,7 @@ lib/import/       csv.ts reads files, plan.ts compares them with what's stored
 lib/classify.ts   chooses a category
 lib/spending.ts   decides what counts as spending or income
 lib/recurring.ts  finds charges that repeat monthly or yearly
+lib/budget.ts     compares a month with its targets, and works out the pace
 lib/income.ts     groups income by kind and payer, using spending.ts to count it
 lib/net-worth.ts  adds up balances by day
 lib/import/plaid.ts  turns Plaid's rows into upload rows

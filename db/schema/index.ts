@@ -171,6 +171,24 @@ export const categories = pgTable(
   ],
 );
 
+/** What someone means to spend in a category each month. */
+export const budgets = pgTable(
+  "budgets",
+  {
+    userId: userId(),
+    categoryId: text("category_id").notNull(),
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "budgets_pk", columns: [t.userId, t.categoryId] }),
+    foreignKey({
+      name: "budgets_category_fk",
+      columns: [t.userId, t.categoryId],
+      foreignColumns: [categories.userId, categories.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const rules = pgTable(
   "rules",
   {

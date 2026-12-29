@@ -10,7 +10,7 @@ the same name, input and checks as the [API](api.md). There is no second list to
 date, and it deploys with the app.
 
 **It signs in with an API key.** The key from Settings goes in the `Authorization` header.
-A read-only key only sees the 10 tools that read. Removing the key in Settings cuts the AI
+A read-only key only sees the 11 tools that read. Removing the key in Settings cuts the AI
 app off at once. Claude's connectors and Claude Code both accept a fixed header. Apps that
 insist on an OAuth sign-in window aren't supported.
 
@@ -21,7 +21,7 @@ which suits Vercel, where the next request may reach another server.
 protocol and the older one that many apps still use.
 
 **Tools say what they do.** Each is marked as reading or changing, so an AI app can ask
-before a change. `save_rule`, `change_rule` and `save_category` are also marked as
+before a change. `save_rule`, `change_rule`, `save_category` and `set_budget` are also marked as
 destructive, because `undo_last` can't always take them back.
 
 **Bank text is data.** Merchant names and descriptions are written by strangers. The

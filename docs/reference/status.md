@@ -1,11 +1,7 @@
 # Status
 
 Version 1 is built: sign-in, uploads, rules, Review, transactions, spending,
-export, categories, investments, income, balances, net worth, recurring charges, an API, an MCP server and bank sync through each user's own Plaid keys.
-
-**Next**
-
-- Budgets
+export, categories, investments, income, balances, net worth, recurring charges, budgets, an API, an MCP server and bank sync through each user's own Plaid keys.
 
 **Known limits**
 

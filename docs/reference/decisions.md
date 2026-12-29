@@ -148,6 +148,12 @@ download, edit and upload. Only hex colors are accepted, because they go into th
 CSS, and text too close to its background is refused. Category colors stay the same in
 every built-in theme, so a color keeps its meaning.
 
+**A budget is one monthly target per category.** The same targets apply to every month,
+past ones included, so there's one plan to keep. Pace isn't the share of days gone by,
+since rent on the 1st would always look far ahead. `lib/budget.ts` looks at how much of
+each category was spent by that day in the last six months, and falls back to an even
+spread without two months to go by. Within 5% of the target counts as on pace.
+
 **Recurring charges are worked out on each visit.** `lib/recurring.ts` links a
 merchant's charges that are a month or a year apart and within a quarter of each other's
 price. Three make a monthly one, and two a yearly one. Two at one price are enough for

@@ -29,4 +29,5 @@ curl https://freefin-app.vercel.app/api/v1/get_spending \
 | `list_review`         | `save_category`     |
 | `list_categories`     | `mark_recurring`    |
 | `list_rules`          | `sync_banks`        |
+| `get_budget`          | `set_budget`        |
 |                       | `undo_last`         |
