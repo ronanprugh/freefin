@@ -1,3 +1,4 @@
+import { PRESETS } from "@/lib/themes";
 import "server-only";
 import {
   and,
@@ -45,7 +46,6 @@ import {
   type PreviousState,
   type ReviewReason,
   type SplitPart,
-  type Theme,
 } from "@/lib/types";
 
 export interface CategoryView {
@@ -205,13 +205,20 @@ export async function loadShell() {
   return { review: review.n, undo: undo?.label ?? null, stoppedBanks };
 }
 
-export const loadTheme = cache(async (): Promise<Theme> => {
+export const loadTheme = cache(async () => {
   const q = await requireUser();
   const [user] = await q.db
-    .select({ theme: users.theme })
+    .select({
+      mode: users.theme,
+      palette: users.palette,
+      custom: users.customTheme,
+    })
     .from(users)
     .where(eq(users.id, q.userId));
-  return user?.theme ?? "system";
+  const { mode = "system", palette = "retro", custom = null } = user ?? {};
+  const colors =
+    palette === "custom" ? (custom ?? PRESETS.retro) : PRESETS[palette];
+  return { mode, palette, custom, colors: colors ?? PRESETS.retro };
 });
 
 export async function loadTxns(

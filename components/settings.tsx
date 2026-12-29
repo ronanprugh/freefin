@@ -9,11 +9,10 @@ import {
   renameCategoryAction,
   setAccountKindAction,
   setNicknameAction,
-  setThemeAction,
   type Result,
 } from "@/app/actions";
 import type { CategoryView } from "@/lib/server/queries";
-import { THEMES, type AccountKind, type Theme } from "@/lib/types";
+import type { AccountKind } from "@/lib/types";
 import { CategoryIcon } from "./category-icon";
 import { CategorySelect } from "./category-select";
 import { BankLogo } from "./bank-logo";
@@ -167,34 +166,6 @@ function EditCategory({
         </form>
       )}
     </Modal>
-  );
-}
-
-const THEME_NAMES: Record<Theme, string> = {
-  system: "Match my device",
-  light: "Light",
-  dark: "Dark",
-};
-
-export function ThemePicker({ theme }: { theme: Theme }) {
-  const [busy, save] = useSave();
-  return (
-    <fieldset className="mt-2" disabled={busy}>
-      <legend className="sr-only">Appearance</legend>
-      <div className="flex flex-wrap gap-x-6">
-        {THEMES.map((t) => (
-          <label key={t} className="flex min-h-11 items-center gap-2">
-            <input
-              type="radio"
-              name="theme"
-              checked={t === theme}
-              onChange={() => save(() => setThemeAction(t))}
-            />
-            {THEME_NAMES[t]}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 

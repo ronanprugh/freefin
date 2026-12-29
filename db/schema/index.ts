@@ -14,6 +14,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { CustomTheme, PaletteId } from "@/lib/themes";
 import type {
   AccountKind,
   BankProblem,
@@ -43,7 +44,11 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     /** Fingerprint of the APP_PASSWORD_HASH this password took over from. */
     replaces: text("replaces"),
+    /** Light, dark or the device's choice. */
     theme: text("theme").$type<Theme>().notNull().default("system"),
+    palette: text("palette").$type<PaletteId>().notNull().default("retro"),
+    /** Kept while another palette is in use. */
+    customTheme: jsonb("custom_theme").$type<CustomTheme>(),
     createdAt,
   },
   (t) => [uniqueIndex("users_username_idx").on(sql`lower(${t.username})`)],

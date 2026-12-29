@@ -6,8 +6,8 @@ import {
   AccountList,
   CategoryManager,
   DeleteData,
-  ThemePicker,
 } from "@/components/settings";
+import { ThemePicker } from "@/components/theme-picker";
 import { requireUser, signInSkipped } from "@/lib/server/auth";
 import { loadBanks } from "@/lib/server/bank-sync";
 import {
@@ -45,7 +45,11 @@ export default async function SettingsPage() {
       </div>
       <section>
         <h2>Appearance</h2>
-        <ThemePicker theme={theme} />
+        <ThemePicker
+          mode={theme.mode}
+          palette={theme.palette}
+          custom={theme.custom}
+        />
       </section>
       <section id="banks">
         <h2>Bank sync</h2>

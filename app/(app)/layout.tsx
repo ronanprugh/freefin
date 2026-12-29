@@ -4,6 +4,7 @@ import { Nav } from "@/components/nav";
 import { ToastProvider } from "@/components/toast";
 import { requireUser } from "@/lib/server/auth";
 import { loadShell, loadTheme } from "@/lib/server/queries";
+import { themeCss } from "@/lib/themes";
 
 export default async function AppLayout({
   children,
@@ -19,7 +20,10 @@ export default async function AppLayout({
   return (
     <ToastProvider>
       {/* Read by the color-scheme rules in globals.css. */}
-      <span hidden data-theme={theme} />
+      <span hidden data-theme={theme.mode} />
+      {theme.palette !== "retro" && (
+        <style>{themeCss(theme.colors, theme.mode)}</style>
+      )}
       <Nav review={review} undo={undo} />
       <main className="pb-24 sm:pb-8">
         {stoppedBanks.length > 0 && (

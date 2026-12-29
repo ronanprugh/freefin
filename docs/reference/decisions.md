@@ -124,3 +124,9 @@ real ones.
 total, a pie chart by category and six months. The list below follows its month, and
 pressing a category filters it. `/transactions` redirects there, showing every month
 unless the link names one.
+
+**Themes replace CSS variables.** `lib/themes.ts` holds the built-in ones, and a test
+checks that each is readable in light and dark. Someone's own theme is a JSON file they
+download, edit and upload. Only hex colors are accepted, because they go into the page's
+CSS, and text too close to its background is refused. Category colors stay the same in
+every built-in theme, so a color keeps its meaning.

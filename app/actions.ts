@@ -16,10 +16,12 @@ import {
   StalePreviewError,
   type ImportPreview,
 } from "@/lib/server/imports";
+import { loadCategories } from "@/lib/server/queries";
 import { currentDay } from "@/lib/server/review";
 import { mine, type Scope } from "@/lib/server/scope";
 import * as store from "@/lib/server/transactions";
 import { HISTORY_DAYS, SYNC_RANGES, type SyncRange } from "@/lib/sync-range";
+import { fromFile, PRESET_IDS } from "@/lib/themes";
 import { THEMES, type ColumnMapping } from "@/lib/types";
 
 export type Result<T = null> =
@@ -359,6 +361,41 @@ export async function setThemeAction(input: unknown) {
     await q.db.update(users).set({ theme }).where(eq(users.id, q.userId));
     return done("Appearance saved.");
   });
+}
+
+export async function setPaletteAction(input: unknown) {
+  return run(z.enum([...PRESET_IDS, "custom"]), input, async (q, palette) => {
+    await q.db.update(users).set({ palette }).where(eq(users.id, q.userId));
+    return done("Theme saved.");
+  });
+}
+
+/** Takes the text of an edited theme file, and starts using it. */
+export async function uploadThemeAction(input: unknown) {
+  return run(
+    z.string().max(100_000, "That file is too big to be a theme."),
+    input,
+    async (q, text) => {
+      let file: unknown;
+      try {
+        file = JSON.parse(text);
+      } catch {
+        throw new store.UserError(
+          "That file isn't valid JSON. Look for a missing comma or quote.",
+        );
+      }
+      const read = fromFile(file, await loadCategories());
+      if ("problem" in read) throw new store.UserError(read.problem);
+      await q.db
+        .update(users)
+        .set({ palette: "custom", customTheme: read.theme })
+        .where(eq(users.id, q.userId));
+      const { skipped } = read;
+      return done(
+        `Using ${read.theme.name}.${skipped.length ? ` Skipped names it doesn't know: ${skipped.slice(0, 3).join(", ")}${skipped.length > 3 ? " and more" : ""}.` : ""}`,
+      );
+    },
+  );
 }
 
 export async function setAccountKindAction(input: unknown) {

@@ -3,7 +3,8 @@
 /* From the logo: gold, orange, red, teal and navy stripes on cream. Navy fills
    buttons and teal marks charts and focus. Orange means "needs you".
    Red and green are only for a transaction's money out and in.
-   Category colors are in lib/category-color.ts. */
+   Category colors are in lib/category-color.ts. These are the default theme;
+   the others are in lib/themes.ts, and replace these variables. */
 :root {
   color-scheme: light dark;
   --ground: light-dark(#fffcf5, #101b23);
@@ -25,6 +26,11 @@
   --investments: light-dark(#b67a08, #f2b632);
   --owed: light-dark(#c2452c, #ff8a6b);
   --ask-ground: light-dark(#ffe8cb, #3b2816);
+  --stripe-1: #f2b632;
+  --stripe-2: #ee8a2c;
+  --stripe-3: #dc5238;
+  --stripe-4: #2f8f87;
+  --stripe-5: #24506b;
 }
 
 /* The user's own choice. It has to be here, not in a style added at run time:
@@ -98,6 +104,7 @@
 @layer components {
   .button {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-fill px-4 font-semibold text-on-fill;
+    box-shadow: var(--glow, none);
   }
   .button-quiet {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-ground px-4 font-semibold text-ink hover:bg-raised;
@@ -120,13 +127,14 @@
   .hero {
     @apply mx-4 mt-4 rounded-2xl border border-line pb-5 text-band-ink sm:mx-6 sm:mt-6;
     background: linear-gradient(
-        #f2b632 20%,
-        #ee8a2c 20% 40%,
-        #dc5238 40% 60%,
-        #2f8f87 60% 80%,
-        #24506b 80%
+        var(--stripe-1) 20%,
+        var(--stripe-2) 20% 40%,
+        var(--stripe-3) 40% 60%,
+        var(--stripe-4) 60% 80%,
+        var(--stripe-5) 80%
       )
       bottom / 100% 1.25rem no-repeat var(--band);
+    box-shadow: var(--glow, none);
   }
   @media (width >= 56rem) {
     .hero {

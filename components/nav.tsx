@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { undoAction } from "@/app/actions";
+import { Logo } from "./logo";
 import { useSave } from "./toast";
 
 /** Five links fit on a phone. The others open from Settings. */
@@ -28,7 +28,7 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
           href="/"
           className="mr-auto flex items-center gap-2 py-3 text-lg font-bold"
         >
-          <Image unoptimized src="/icon.svg" alt="" width={32} height={32} />
+          <Logo />
           FreeFin
         </Link>
         {undo && (
