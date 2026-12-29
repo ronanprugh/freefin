@@ -6,11 +6,12 @@ import { undoAction } from "@/app/actions";
 import { Logo } from "./logo";
 import { useSave } from "./toast";
 
-/** Five links fit on a phone. The others open from Settings. */
+/** Six links fit on a phone. The others open from Settings. */
 const NOT_ON_PHONES = ["/rules", "/import"];
 const LINKS = [
   ["/", "Spending"],
   ["/income", "Income"],
+  ["/recurring", "Recurring"],
   ["/accounts", "Accounts"],
   ["/investments", "Investments"],
   ["/review", "Review"],
@@ -70,7 +71,7 @@ export function Nav({ review, undo }: { review: number; undo: string | null }) {
                     ? "page"
                     : undefined
                 }
-                className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-xs font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-sm:min-h-14 sm:text-sm md:text-base"
+                className="relative flex min-h-12 items-center justify-center gap-1 border-b-3 border-transparent text-xs font-semibold text-soft aria-[current=page]:border-bar aria-[current=page]:text-ink max-[22.4rem]:text-[0.625rem] max-sm:min-h-14 sm:text-sm md:text-base"
               >
                 {label}
                 {href === "/review" && review > 0 && (

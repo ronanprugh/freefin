@@ -31,6 +31,7 @@ const tables = {
   transactions: t.transactions,
   splits: t.splits,
   merchantNames: t.merchantNames,
+  recurringHidden: t.recurringHidden,
   csvProfiles: t.csvProfiles,
   uploads: t.uploads,
   plaidKeys: t.plaidKeys,
@@ -102,6 +103,11 @@ beforeAll(async () => {
       categoryId: "gifts",
     });
     await store.renameMerchant(q, parcel.id, "Parcel");
+    await store.hideRecurring(q, {
+      merchantKey: parcel.merchantKey,
+      period: "month",
+      cents: 100,
+    });
     await store.saveSplits(q, parcel.id, [
       { categoryId: "gifts", amountCents: -100 },
       { categoryId: "other", amountCents: parcel.amountCents + 100 },
@@ -143,6 +149,10 @@ it("ignores another user's ids in every change", async () => {
     categoryId: "travel",
   });
   await store.setRuleEnabled(b, rule.id, false);
+  await store.showRecurring(b, {
+    merchantKey: theirs.merchantKey,
+    period: "month",
+  });
   await store.moveRule(b, rule.id, 1);
   await store.deleteRule(b, rule.id);
   await store.setAccountKind(b, theirs.accountId, "investment");

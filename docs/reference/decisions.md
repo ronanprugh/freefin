@@ -130,3 +130,10 @@ checks that each is readable in light and dark. Someone's own theme is a JSON fi
 download, edit and upload. Only hex colors are accepted, because they go into the page's
 CSS, and text too close to its background is refused. Category colors stay the same in
 every built-in theme, so a color keeps its meaning.
+
+**Recurring charges are worked out on each visit.** `lib/recurring.ts` links a
+merchant's charges that are a month or a year apart and within a quarter of each other's
+price. Three make a monthly one, and two a yearly one. Two at one price are enough for
+bills and subscriptions. Rent and utilities count whatever the amount, and charges days
+apart are added up as one bill. Places visited often are left out unless the price
+repeats. Only what someone marks as not recurring is stored.

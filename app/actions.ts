@@ -354,6 +354,31 @@ export async function changeRuleAction(input: unknown) {
   );
 }
 
+// Recurring charges
+
+const recurring = z.object({
+  merchantKey: z.string().min(1).max(500),
+  period: z.enum(["month", "year"]),
+});
+
+export async function hideRecurringAction(input: unknown) {
+  return run(
+    recurring.extend({ cents: cents.positive() }),
+    input,
+    async (q, v) => {
+      await store.hideRecurring(q, v);
+      return done("Marked as not recurring.");
+    },
+  );
+}
+
+export async function showRecurringAction(input: unknown) {
+  return run(recurring, input, async (q, v) => {
+    await store.showRecurring(q, v);
+    return done("Back on the list.");
+  });
+}
+
 // Settings
 
 export async function setThemeAction(input: unknown) {

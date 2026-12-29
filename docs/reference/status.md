@@ -1,12 +1,11 @@
 # Status
 
 Version 1 is built: sign-in, uploads, rules, Review, transactions, spending,
-export, categories, investments, income, balances, net worth and bank sync through each user's own Plaid keys.
+export, categories, investments, income, balances, net worth, recurring charges and bank sync through each user's own Plaid keys.
 
 **Next**
 
 - Budgets
-- Recurring charges
 
 **Known limits**
 

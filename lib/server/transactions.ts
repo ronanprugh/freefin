@@ -1,4 +1,5 @@
 import "server-only";
+import type { Hidden } from "@/lib/recurring";
 import { asc, desc, eq, inArray, max, min, ne } from "drizzle-orm";
 import {
   accounts,
@@ -11,6 +12,7 @@ import {
   undoLog,
   bankLinks,
   plaidKeys,
+  recurringHidden,
   uploads,
 } from "@/db/schema";
 import { classify, ruleMatches } from "@/lib/classify";
@@ -625,6 +627,29 @@ export async function mergeCategory(q: Scope, from: string, into: string) {
   });
 }
 
+export async function hideRecurring(q: Scope, h: Hidden) {
+  await q.db
+    .insert(recurringHidden)
+    .values({ userId: q.userId, ...h })
+    .onConflictDoNothing();
+}
+
+export async function showRecurring(
+  q: Scope,
+  { merchantKey, period }: Pick<Hidden, "merchantKey" | "period">,
+) {
+  await q.db
+    .delete(recurringHidden)
+    .where(
+      mine(
+        q,
+        recurringHidden,
+        eq(recurringHidden.merchantKey, merchantKey),
+        eq(recurringHidden.period, period),
+      ),
+    );
+}
+
 /** Keeps the user, their sign-in and their categories. */
 export async function deleteEverything(q: Scope) {
   await inTransaction(q, async (tx) => {
@@ -633,6 +658,7 @@ export async function deleteEverything(q: Scope) {
       transactions,
       rules,
       merchantNames,
+      recurringHidden,
       csvProfiles,
       undoLog,
       uploads,

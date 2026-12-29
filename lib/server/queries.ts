@@ -1,5 +1,6 @@
-import { PRESETS } from "@/lib/themes";
 import "server-only";
+import { findRecurring } from "@/lib/recurring";
+import { PRESETS } from "@/lib/themes";
 import {
   and,
   asc,
@@ -19,6 +20,7 @@ import {
   bankLinks,
   categories,
   merchantNames,
+  recurringHidden,
   rules,
   splits,
   transactions,
@@ -333,6 +335,18 @@ export async function loadSpending(month: string) {
     inMonth,
     txns: txns.filter((t) => t.date.startsWith(month)),
   };
+}
+
+export async function loadRecurring() {
+  const q = await requireUser();
+  const [txns, list, hidden] = await Promise.all([
+    loadTxns(),
+    loadCategories(),
+    q.db.select().from(recurringHidden).where(mine(q, recurringHidden)),
+  ]);
+  const today = currentDay();
+  const kinds = new Map(list.map((c) => [c.id, c.kind]));
+  return { today, ...findRecurring(txns, kinds, hidden, today) };
 }
 
 /** One year of investing: the year asked for, or the newest with activity. */

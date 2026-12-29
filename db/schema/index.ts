@@ -14,6 +14,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { Period } from "@/lib/recurring";
 import type { CustomTheme, PaletteId } from "@/lib/themes";
 import type {
   AccountKind,
@@ -243,6 +244,24 @@ export const merchantNames = pgTable(
     primaryKey({
       name: "merchant_names_user_id_pk",
       columns: [t.userId, t.merchantKey],
+    }),
+  ],
+);
+
+/** Repeating charges that a user said aren't recurring. */
+export const recurringHidden = pgTable(
+  "recurring_hidden",
+  {
+    userId: userId(),
+    merchantKey: text("merchant_key").notNull(),
+    period: text("period").$type<Period>().notNull(),
+    /** About what it cost, to tell a merchant's subscriptions apart. */
+    cents: integer("cents").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "recurring_hidden_pk",
+      columns: [t.userId, t.merchantKey, t.period, t.cents],
     }),
   ],
 );
