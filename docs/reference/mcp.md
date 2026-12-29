@@ -40,9 +40,9 @@ the risk but can't remove it, so a read-only key is the safer choice.
 First create an API key in Settings. Then, in Claude Code:
 
 ```bash
-claude mcp add --transport http freefin https://freefin-app.vercel.app/api/mcp --header "Authorization: Bearer ff_your_key"
+claude mcp add --transport http freefin https://your-app.vercel.app/api/mcp --header "Authorization: Bearer ff_your_key"
 ```
 
 In Claude's apps, add a custom connector with the address
-`https://freefin-app.vercel.app/api/mcp` and a request header named `authorization` with the
+`https://your-app.vercel.app/api/mcp` and a request header named `authorization` with the
 value `Bearer ff_your_key`.

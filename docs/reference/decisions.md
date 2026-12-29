@@ -160,3 +160,9 @@ price. Three make a monthly one, and two a yearly one. Two at one price are enou
 bills and subscriptions. Rent and utilities count whatever the amount, and charges days
 apart are added up as one bill. Places visited often are left out unless the price
 repeats. Only what someone marks as not recurring is stored.
+
+**Privacy between people comes from separate copies.** Accounts in one app can't see each
+other, but whoever owns the database can read all of it. Encrypting each person's data with
+their password would mean reworking search, rules and totals, and the owner could still
+change the code. So `docs/setup.md` helps each person run their own. It downloads the files
+without Git history, because Vercel can refuse commits written by someone else.

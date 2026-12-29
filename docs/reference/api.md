@@ -4,7 +4,7 @@ Create a key in Settings, API access. A read-only key can't use the actions that
 something. Send every request with it:
 
 ```bash
-curl https://freefin-app.vercel.app/api/v1/get_spending \
+curl https://your-app.vercel.app/api/v1/get_spending \
   -H "Authorization: Bearer ff_your_key" \
   -d '{"month": "2026-11"}'
 ```

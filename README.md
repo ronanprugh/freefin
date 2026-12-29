@@ -26,20 +26,20 @@ There is nothing to configure: it uses an embedded database in `.data/` and
 skips sign-in. To try it, upload `samples/1-first-upload.csv`, change some
 categories, then upload `samples/2-later-upload.csv`. The samples are made up.
 
-## Deploy it
+## Run your own copy
 
-1. Import the repository into Vercel, then run `vercel link` in your copy.
-2. Add a Neon Postgres database for production, which sets `DATABASE_URL`.
-3. Create the tables: `vercel env run -e production -- pnpm db:migrate`.
-4. Choose your password: `pnpm password:set`. This also redeploys.
+Follow [Set up your own FreeFin](docs/setup.md). It has a prompt that lets Claude do the
+work, and the same steps by hand. Each copy has its own database, so nobody else can see
+what's in it.
 
-The app won't let anyone in until step 4 is done. After that, change your
-username or password under Settings. If you forget either, run step 4 again. `pnpm password:temporary`
-sets a short password that only opens the change-password page. Run step 3 again whenever `db/migrations` changes. Set
-`APP_TIMEZONE` if you're not on US Central time.
+The app won't let anyone in until `pnpm password:set` has been run. After that, change your
+username or password under Settings. If you forget either, run it again.
+`pnpm password:temporary` sets a short password that only opens the change-password page.
+Run `vercel env run -e production -- pnpm db:migrate` whenever `db/migrations` changes.
 
 To let someone else in, create a key under Settings, Invite people, and send it to
-them. Each key signs up one person, who can't see your data. If they forget their password,
+them. Each key signs up one person, who can't see your data. You own the database, though, so you
+could see theirs. If that matters, have them run their own copy. If they forget their password,
 create a reset link for them in the same place.
 
 Other programs can use your data with a key from Settings: through the
